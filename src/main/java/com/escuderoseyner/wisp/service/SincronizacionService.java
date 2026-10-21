@@ -12,11 +12,12 @@ import com.escuderoseyner.wisp.model.Usuario;
 import com.escuderoseyner.wisp.repository.AccionColaRepository;
 import com.escuderoseyner.wisp.repository.ClienteRepository;
 import com.escuderoseyner.wisp.repository.ColaRepository;
-import com.escuderoseyner.wisp.repository.PagoRepository;
+import com.escuderoseyner.wisp.repository.CargoRepository;
 import com.escuderoseyner.wisp.repository.RedRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.ArrayList;
@@ -55,16 +56,16 @@ public class SincronizacionService {
     private final AccionColaRepository accionColaRepository;
     private final ClienteRepository clienteRepository;
     private final RedRepository redRepository;
-    private final PagoRepository pagoRepository;
+    private final CargoRepository cargoRepository;
 
     public SincronizacionService(ColaRepository colaRepository, AccionColaRepository accionColaRepository,
                                  ClienteRepository clienteRepository, RedRepository redRepository,
-                                 PagoRepository pagoRepository) {
+                                 CargoRepository cargoRepository) {
         this.colaRepository = colaRepository;
         this.accionColaRepository = accionColaRepository;
         this.clienteRepository = clienteRepository;
         this.redRepository = redRepository;
-        this.pagoRepository = pagoRepository;
+        this.cargoRepository = cargoRepository;
     }
 
     // ---------- Recalcular ----------
@@ -98,8 +99,8 @@ public class SincronizacionService {
         // El aviso depende de la fecha: como el MikroTik consulta cada minuto, entra y sale solo
         LocalDateTime ahora = LocalDateTime.now();
         boolean avisoRed = Boolean.TRUE.equals(red.getAvisoActivo());
-        Map<Integer, Set<YearMonth>> pagados = avisoRed
-                ? AvisoWifi.agruparPagados(pagoRepository.findClienteYPeriodoDeRed(red.getId()))
+        Map<Integer, Map<YearMonth, BigDecimal>> pendientes = avisoRed
+                ? AvisoWifi.agruparPendientes(cargoRepository.findSaldosDeRed(red.getId()))
                 : Map.of();
 
         int cambios = 0;
@@ -126,7 +127,7 @@ public class SincronizacionService {
             boolean ipPermitida = AvisoWifi.ipPermitida(cliente.getIp());
             boolean aviso = avisoRed && ipPermitida && !deshabilitada && !Boolean.TRUE.equals(cliente.getSinAviso())
                     && !AvisoWifi.pospuesto(cliente, ahora)
-                    && !AvisoWifi.mesesEnAviso(cliente, pagados.getOrDefault(cliente.getId(), Set.of()),
+                    && !AvisoWifi.mesesEnAviso(cliente, pendientes.getOrDefault(cliente.getId(), Map.of()),
                     ahora.toLocalDate()).isEmpty();
             boolean cambio = aplicarDeseado(cola,
                     target,

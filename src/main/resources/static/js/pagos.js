@@ -53,7 +53,8 @@
   function dibujarTotales() {
     const r = resumen;
     $('total-cobrado').textContent = Pagos.dinero(r.moneda, r.cobrado);
-    $('total-cobrado-detalle').textContent = r.pagados === 1 ? '1 pagado' : r.pagados + ' pagados';
+    $('total-cobrado-detalle').textContent = 'Recibido en el mes · '
+      + (r.pagados === 1 ? '1 mes pagado' : r.pagados + ' meses pagados');
     $('total-pendiente').textContent = Pagos.dinero(r.moneda, r.pendiente);
     $('total-pendiente-detalle').textContent = r.pendientes + ' por vencer · ' + r.vencidos
       + (r.vencidos === 1 ? ' vencido' : ' vencidos');
@@ -90,18 +91,14 @@
 
     const plan = document.createElement('p');
     plan.className = 'tarjeta-plan-velocidad';
-    // Un retirado aparece si ese mes todavía era cliente o si pagó ese mes
+    // Un retirado aparece si ese mes todavía era cliente
     plan.textContent = [fila.zona || 'Sin zona', fila.planNombre].concat(fila.retirado ? ['Retirado'] : []).join(' · ');
 
     const detalle = document.createElement('p');
     detalle.className = 'tarjeta-cliente-pago';
-    if (fila.pago) {
-      detalle.textContent = 'Pagó ' + Pagos.dinero(resumen.moneda, fila.pago.monto) + ' el '
-        + Pagos.fecha(fila.pago.fechaPago) + ' · ' + Pagos.METODOS[fila.pago.metodo];
-    } else {
-      detalle.textContent = Pagos.dinero(resumen.moneda, fila.precioPlan) + ' · '
-        + Pagos.textoVence({ estado: fila.estado, vence: fila.vence, periodo: resumen.periodo });
-    }
+    const pagado = Number(fila.pendiente) === 0;
+    detalle.textContent = Pagos.textoCargo(resumen.moneda, fila)
+      + (pagado ? '' : ' · ' + Pagos.textoVence({ estado: fila.estado, vence: fila.vence, periodo: resumen.periodo }));
 
     const acciones = document.createElement('div');
     acciones.className = 'tarjeta-plan-acciones';
@@ -110,7 +107,7 @@
     verCliente.href = '/admin/clientes.html#cliente/' + fila.clienteId;
     verCliente.textContent = 'Ver cliente';
     Iconos.en(verCliente, 'usuario');
-    if (fila.pago) {
+    if (pagado) {
       acciones.appendChild(verCliente);
       acciones.classList.add('una-accion');
     } else {
@@ -133,7 +130,7 @@
     Sesion.ocultar(cajaError);
     boton.disabled = true;
     try {
-      const registrado = await Pagos.abrirFormulario(fila.clienteId, resumen.periodo);
+      const registrado = await Pagos.abrirFormulario(fila.clienteId);
       if (registrado) {
         Sesion.mostrarMensaje(cajaExito, 'Pago de ' + fila.codigo + ' registrado.');
         await cargar();

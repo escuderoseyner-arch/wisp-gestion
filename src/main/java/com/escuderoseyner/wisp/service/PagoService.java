@@ -1,16 +1,26 @@
 package com.escuderoseyner.wisp.service;
 
+import com.escuderoseyner.wisp.dto.AjusteRequest;
+import com.escuderoseyner.wisp.dto.AjusteResponse;
+import com.escuderoseyner.wisp.dto.AplicacionResponse;
 import com.escuderoseyner.wisp.dto.EstadoCuentaResponse;
 import com.escuderoseyner.wisp.dto.EstadoMes;
 import com.escuderoseyner.wisp.dto.MesResponse;
 import com.escuderoseyner.wisp.dto.PagoResponse;
 import com.escuderoseyner.wisp.dto.RegistrarPagoRequest;
 import com.escuderoseyner.wisp.dto.ResumenMesResponse;
+import com.escuderoseyner.wisp.dto.SimulacionPagoResponse;
+import com.escuderoseyner.wisp.dto.SimularPagoRequest;
+import com.escuderoseyner.wisp.model.CargoAjuste;
 import com.escuderoseyner.wisp.model.Cliente;
 import com.escuderoseyner.wisp.model.EstadoCliente;
 import com.escuderoseyner.wisp.model.Pago;
+import com.escuderoseyner.wisp.model.PagoAplicacion;
 import com.escuderoseyner.wisp.model.Usuario;
+import com.escuderoseyner.wisp.repository.CargoAjusteRepository;
+import com.escuderoseyner.wisp.repository.CargoRepository;
 import com.escuderoseyner.wisp.repository.ClienteRepository;
+import com.escuderoseyner.wisp.repository.PagoAplicacionRepository;
 import com.escuderoseyner.wisp.repository.PagoRepository;
 import com.escuderoseyner.wisp.repository.UsuarioRepository;
 import com.escuderoseyner.wisp.security.AlcanceRedes;
@@ -20,43 +30,44 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
-import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
+import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-// Un pago = un cliente + un mes. En la base de datos el mes se guarda como su primer día
-// (2026-10-01 = octubre); aquí se trabaja con YearMonth y en JSON viaja como "2026-10".
+// Cargos fijos + abonos. Cada mes, cada cliente tiene un CARGO (precio de su plan en ese momento).
+// Un pago es un ABONO: solo un monto, que se aplica al mes más antiguo pendiente (ver RepartoAbonos).
+// En la base de datos el mes se guarda como su primer día (2026-10-01 = octubre); aquí se trabaja
+// con YearMonth y en JSON viaja como "2026-10".
 @Service
 public class PagoService {
-
-    // Meses futuros que el formulario ofrece para pagar por adelantado
-    private static final int MESES_ADELANTADOS_EN_FORMULARIO = 3;
-    // Límite de adelanto que acepta el servidor
-    private static final int MAX_MESES_ADELANTO = 12;
-
-    private static final DateTimeFormatter NOMBRE_MES =
-            DateTimeFormatter.ofPattern("MMMM 'de' yyyy", Locale.forLanguageTag("es"));
 
     private final PagoRepository pagoRepository;
     private final ClienteRepository clienteRepository;
     private final UsuarioRepository usuarioRepository;
+    private final CargoRepository cargoRepository;
+    private final CargoAjusteRepository ajusteRepository;
+    private final PagoAplicacionRepository aplicacionRepository;
+    private final CargoService cargoService;
     private final ConfiguracionService configuracionService;
     private final CajaService cajaService;
     private final AlcanceRedes alcanceRedes;
 
     public PagoService(PagoRepository pagoRepository, ClienteRepository clienteRepository,
-                       UsuarioRepository usuarioRepository, ConfiguracionService configuracionService,
+                       UsuarioRepository usuarioRepository, CargoRepository cargoRepository,
+                       CargoAjusteRepository ajusteRepository, PagoAplicacionRepository aplicacionRepository,
+                       CargoService cargoService, ConfiguracionService configuracionService,
                        CajaService cajaService, AlcanceRedes alcanceRedes) {
         this.pagoRepository = pagoRepository;
         this.clienteRepository = clienteRepository;
         this.usuarioRepository = usuarioRepository;
+        this.cargoRepository = cargoRepository;
+        this.ajusteRepository = ajusteRepository;
+        this.aplicacionRepository = aplicacionRepository;
+        this.cargoService = cargoService;
         this.configuracionService = configuracionService;
         this.cajaService = cajaService;
         this.alcanceRedes = alcanceRedes;
@@ -71,57 +82,56 @@ public class PagoService {
         return resumenFiltrado(mes, alcanceRedes.actual().filtro(redId));
     }
 
-    // Solo cuentan los clientes del filtro: el cobrado, el pendiente y las filas
+    // Solo cuentan los clientes del filtro: el esperado, el cobrado, el pendiente y las filas
     @Transactional(readOnly = true)
     public ResumenMesResponse resumenFiltrado(YearMonth mes, Alcance.FiltroRed filtro) {
         int tolerancia = configuracionService.diasTolerancia();
         LocalDate hoy = LocalDate.now();
 
-        // getCliente().getId() no hace otra consulta: el id ya viene en la fila del pago
-        Map<Integer, Pago> pagoPorCliente = pagoRepository.findDelPeriodo(mes.atDay(1)).stream()
-                .collect(Collectors.toMap(p -> p.getCliente().getId(), Function.identity()));
+        Map<Integer, SaldoCargo> cargoPorCliente = cargoRepository.findSaldosDelPeriodo(mes.atDay(1)).stream()
+                .map(SaldoCargo::de)
+                .collect(Collectors.toMap(SaldoCargo::clienteId, Function.identity()));
 
         List<ResumenMesResponse.FilaMes> filas = new ArrayList<>();
-        BigDecimal cobrado = BigDecimal.ZERO;
+        BigDecimal esperado = BigDecimal.ZERO;
         BigDecimal pendiente = BigDecimal.ZERO;
         int pagados = 0;
         int pendientes = 0;
         int vencidos = 0;
 
-        // Los que eran clientes ESE mes (incluye retirados después) y cualquiera con un pago de ese mes.
-        // Así un retirado que pagó agosto cuenta en cobrado y esperado, y uno retirado en septiembre
-        // que no pagó agosto cuenta como pendiente de agosto.
-        List<Cliente> delMes = clienteRepository.findParaResumenDelMes(mes.atDay(1)).stream()
+        // Los que tienen un cargo ese mes (incluye retirados después, que ese mes todavía eran clientes)
+        List<Cliente> delMes = clienteRepository.findConCargoEn(mes.atDay(1)).stream()
                 .filter(filtro::incluye)
                 .sorted(ClienteService.POR_CODIGO)
                 .toList();
         for (Cliente cliente : delMes) {
-            Pago pago = pagoPorCliente.get(cliente.getId());
-            if (pago != null) {
-                cobrado = cobrado.add(pago.getMonto());
+            SaldoCargo cargo = cargoPorCliente.get(cliente.getId());
+            if (cargo == null) {
+                continue;
             }
-            EstadoMes estado = estadoDe(cliente, mes, pago != null, tolerancia, hoy);
+            EstadoMes estado = estadoDe(cliente, cargo, tolerancia, hoy);
             switch (estado) {
-                case NO_APLICA -> {
-                    continue; // aún no era cliente ese mes
-                }
                 case PAGADO -> pagados++;
-                case PENDIENTE -> {
-                    pendientes++;
-                    pendiente = pendiente.add(cliente.getPlan().getPrecio());
-                }
-                case VENCIDO -> {
-                    vencidos++;
-                    pendiente = pendiente.add(cliente.getPlan().getPrecio());
+                case PENDIENTE -> pendientes++;
+                case VENCIDO -> vencidos++;
+                default -> {
                 }
             }
+            esperado = esperado.add(cargo.total());
+            pendiente = pendiente.add(cargo.pendiente());
             filas.add(new ResumenMesResponse.FilaMes(cliente.getId(), cliente.getCodigo(), cliente.getNombres(),
-                    cliente.getZona(), cliente.getPlan().getNombre(), cliente.getPlan().getPrecio(), estado,
-                    vencimiento(cliente, mes, tolerancia), pago == null ? null : aResponse(pago),
+                    cliente.getZona(), cliente.getPlan().getNombre(), cargo.total(), cargo.abonado(),
+                    cargo.pendiente(), estado, CalculadoraEstadoMes.vencimiento(cliente, mes, tolerancia),
                     cliente.getEstado() == EstadoCliente.RETIRADO));
         }
 
-        return new ResumenMesResponse(mes.toString(), configuracionService.moneda(), cobrado, pendiente,
+        // Cobrado = abonos RECIBIDOS ese mes (como en la Caja), sin importar a qué mes se aplicaron
+        BigDecimal cobrado = pagoRepository.findRecibidosEntre(mes.atDay(1), mes.atEndOfMonth()).stream()
+                .filter(p -> filtro.incluye(p.getCliente()))
+                .map(Pago::getMonto)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        return new ResumenMesResponse(mes.toString(), configuracionService.moneda(), esperado, cobrado, pendiente,
                 pagados, pendientes, vencidos, filas);
     }
 
@@ -140,138 +150,136 @@ public class PagoService {
         Cliente cliente = buscarCliente(clienteId);
         int tolerancia = configuracionService.diasTolerancia();
         LocalDate hoy = LocalDate.now();
-        YearMonth actual = YearMonth.from(hoy);
 
-        List<Pago> pagos = pagoRepository.findHistorialDeCliente(clienteId);
-        Map<YearMonth, Pago> pagoPorMes = pagos.stream()
-                .collect(Collectors.toMap(p -> YearMonth.from(p.getPeriodo()), Function.identity()));
+        Map<Integer, List<AjusteResponse>> ajustesPorCargo = ajusteRepository.findDeCliente(clienteId).stream()
+                .collect(Collectors.groupingBy(a -> a.getCargo().getId(),
+                        Collectors.mapping(this::aAjuste, Collectors.toList())));
 
-        YearMonth inicio = YearMonth.from(cliente.getFechaInicio());
-        YearMonth retiro = cliente.getFechaRetiro() == null ? null : YearMonth.from(cliente.getFechaRetiro());
-
-        // Historial de meses: del más reciente (mes actual o de retiro) hacia su inicio
-        YearMonth finHistorial = retiro != null && retiro.isBefore(actual) ? retiro : actual;
+        // Del mes más reciente al más antiguo
+        List<SaldoCargo> saldos = cargoService.saldos(clienteId).stream()
+                .sorted(Comparator.comparing(SaldoCargo::periodo).reversed())
+                .toList();
         List<MesResponse> meses = new ArrayList<>();
+        BigDecimal totalPendiente = BigDecimal.ZERO;
+        BigDecimal deudaVencida = BigDecimal.ZERO;
         int mesesVencidos = 0;
-        for (YearMonth mes = finHistorial; !mes.isBefore(inicio); mes = mes.minusMonths(1)) {
-            MesResponse fila = aMes(cliente, mes, pagoPorMes.get(mes), tolerancia, hoy);
-            if (fila.estado() == EstadoMes.VENCIDO) {
+        for (SaldoCargo s : saldos) {
+            EstadoMes estado = estadoDe(cliente, s, tolerancia, hoy);
+            if (estado == EstadoMes.VENCIDO) {
                 mesesVencidos++;
+                deudaVencida = deudaVencida.add(s.pendiente());
             }
-            meses.add(fila);
+            totalPendiente = totalPendiente.add(s.pendiente());
+            meses.add(new MesResponse(s.cargoId(), s.periodo().toString(), estado,
+                    CalculadoraEstadoMes.vencimiento(cliente, s.periodo(), tolerancia), s.monto(), s.ajustes(),
+                    s.total(), s.abonado(), s.pendiente(), ajustesPorCargo.getOrDefault(s.cargoId(), List.of())));
         }
 
-        // Meses que se pueden pagar: impagos desde su inicio, más algunos adelantados (si no está retirado)
-        YearMonth limite = retiro != null ? retiro : actual.plusMonths(MESES_ADELANTADOS_EN_FORMULARIO);
-        List<MesResponse> porPagar = new ArrayList<>();
-        for (YearMonth mes = inicio; !mes.isAfter(limite); mes = mes.plusMonths(1)) {
-            if (!pagoPorMes.containsKey(mes)) {
-                porPagar.add(aMes(cliente, mes, null, tolerancia, hoy));
-            }
-        }
+        Map<Integer, List<PagoAplicacion>> aplicacionesPorPago = aplicacionRepository.findDeCliente(clienteId).stream()
+                .collect(Collectors.groupingBy(a -> a.getPago().getId()));
+        List<PagoResponse> historial = pagoRepository.findHistorialDeCliente(clienteId).stream()
+                .map(p -> aResponse(p, aplicacionesPorPago.getOrDefault(p.getId(), List.of())))
+                .toList();
+        BigDecimal saldoAFavor = historial.stream().map(PagoResponse::aFavor).reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        BigDecimal precio = cliente.getPlan().getPrecio();
         return new EstadoCuentaResponse(
                 new EstadoCuentaResponse.ClienteDelPago(cliente.getId(), cliente.getCodigo(), cliente.getNombres(),
-                        cliente.getPlan().getNombre(), cliente.getEstado()),
+                        cliente.getPlan().getNombre(), cliente.getPlan().getPrecio(), cliente.getEstado()),
                 configuracionService.moneda(),
                 meses,
-                porPagar,
-                pagos.stream().map(this::aResponse).toList(),
-                porPagar.isEmpty() ? null : porPagar.get(0).periodo(),
-                precio,
+                historial,
+                totalPendiente,
+                deudaVencida,
                 mesesVencidos,
-                precio.multiply(BigDecimal.valueOf(mesesVencidos)));
+                saldoAFavor);
     }
 
-    // ---------- Registrar y eliminar ----------
+    // ---------- Simular, registrar y eliminar ----------
 
-    // Una fila por mes, todas con el mismo monto. Si un mes falla, no se guarda ninguno.
+    // Cómo se repartiría el monto, sin guardar el abono. Pone al día sus cargos antes de calcular.
+    @Transactional
+    public SimulacionPagoResponse simular(SimularPagoRequest request) {
+        Cliente cliente = buscarCliente(request.clienteId());
+        alcanceRedes.actual().verificar(cliente); // un operador solo ve clientes de sus redes
+        cargoService.sincronizar(cliente);
+
+        List<SaldoCargo> cargos = cargoService.saldos(cliente.getId());
+        List<RepartoAbonos.Abono> abonos = List.of(new RepartoAbonos.Abono(null, request.monto()));
+        List<RepartoAbonos.Aplicacion> reparto = RepartoAbonos.repartir(abonos, cargos);
+        BigDecimal sobrante = RepartoAbonos.sobrante(abonos, reparto);
+        BigDecimal saldoAnterior = cargoService.abonosDisponibles(cliente.getId()).stream()
+                .map(RepartoAbonos.Abono::disponible)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        String moneda = configuracionService.moneda();
+
+        List<SimulacionPagoResponse.RepartoMes> meses = reparto.stream()
+                .map(a -> {
+                    BigDecimal pendienteAntes = cargos.stream().filter(c -> c.cargoId().equals(a.cargoId()))
+                            .findFirst().map(SaldoCargo::pendiente).orElse(a.monto());
+                    return new SimulacionPagoResponse.RepartoMes(a.periodo().toString(), a.monto(), pendienteAntes,
+                            a.monto().compareTo(pendienteAntes) >= 0);
+                })
+                .toList();
+        return new SimulacionPagoResponse(moneda, request.monto(), meses, saldoAnterior.add(sobrante),
+                RepartoAbonos.texto(reparto, cargos, sobrante, moneda, YearMonth.now()));
+    }
+
+    // El abono entra a la caja de su red por el monto exacto y se reparte a sus meses, todo junto
     @Transactional
     public EstadoCuentaResponse registrar(RegistrarPagoRequest request, String usernameAdmin) {
         Cliente cliente = buscarCliente(request.clienteId());
         alcanceRedes.actual().verificar(cliente); // un operador solo registra pagos de sus redes
         Usuario admin = usuarioRepository.findByUsername(usernameAdmin)
                 .orElseThrow(CredencialesInvalidasException::new);
+        cargoService.sincronizar(cliente);
 
-        YearMonth inicio = YearMonth.from(cliente.getFechaInicio());
-        YearMonth limite = cliente.getFechaRetiro() != null
-                ? YearMonth.from(cliente.getFechaRetiro())
-                : YearMonth.now().plusMonths(MAX_MESES_ADELANTO);
-        Set<YearMonth> yaPagados = pagoRepository.findHistorialDeCliente(cliente.getId()).stream()
-                .map(p -> YearMonth.from(p.getPeriodo()))
-                .collect(Collectors.toSet());
-
-        List<String> problemas = new ArrayList<>();
-        Set<YearMonth> meses = new LinkedHashSet<>(); // sin repetidos y en el orden recibido
-        for (String texto : request.periodos()) {
-            YearMonth mes;
-            try {
-                mes = parsearMes(texto);
-            } catch (ReglaNegocioException e) {
-                problemas.add(e.getMessage());
-                continue;
-            }
-            if (mes.isBefore(inicio)) {
-                problemas.add(nombreMes(mes) + " es anterior a su fecha de inicio.");
-            } else if (mes.isAfter(limite)) {
-                problemas.add(cliente.getFechaRetiro() != null
-                        ? nombreMes(mes) + " es posterior a su retiro."
-                        : "No se puede adelantar más de " + MAX_MESES_ADELANTO + " meses (" + nombreMes(mes) + ").");
-            } else if (yaPagados.contains(mes)) {
-                problemas.add(nombreMes(mes) + " ya está pagado.");
-            } else {
-                meses.add(mes);
-            }
-        }
-        if (!problemas.isEmpty()) {
-            throw new ReglaNegocioException("No se registró ningún pago.", problemas);
-        }
-
-        String observacion = request.observacion() == null || request.observacion().isBlank()
+        Pago pago = new Pago();
+        pago.setCliente(cliente);
+        pago.setMonto(request.monto());
+        pago.setFechaPago(request.fechaPago());
+        pago.setMetodo(request.metodo());
+        pago.setObservacion(request.observacion() == null || request.observacion().isBlank()
                 ? null
-                : request.observacion().trim();
-        for (YearMonth mes : meses) {
-            Pago pago = new Pago();
-            pago.setCliente(cliente);
-            pago.setPeriodo(mes.atDay(1));
-            pago.setMonto(request.monto());
-            pago.setFechaPago(request.fechaPago());
-            pago.setMetodo(request.metodo());
-            pago.setObservacion(observacion);
-            pago.setRegistradoPor(admin);
-            pagoRepository.save(pago);
-            cajaService.registrarIngresoDePago(pago); // misma transacción: entra a la caja de su red
-        }
+                : request.observacion().trim());
+        pago.setRegistradoPor(admin);
+        pagoRepository.saveAndFlush(pago);
+        cajaService.registrarIngresoDePago(pago); // misma transacción: si falla, no se guarda el abono
+        cargoService.aplicarSaldo(cliente.getId());
         return estadoDeCuenta(cliente.getId());
     }
 
-    // Para corregir un pago registrado por error
+    // Para corregir un abono registrado por error: sus meses vuelven a quedar pendientes
     @Transactional
     public void eliminar(Integer pagoId) {
         Pago pago = pagoRepository.findById(pagoId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe un pago con el id " + pagoId + "."));
         alcanceRedes.actual().verificar(pago.getCliente());
+        Integer clienteId = pago.getCliente().getId();
+        aplicacionRepository.eliminarDePago(pago.getId());
         cajaService.eliminarIngresoDePago(pago.getId()); // primero el ingreso de la caja (FK al pago)
         pagoRepository.delete(pago);
+        pagoRepository.flush();
+        cargoService.aplicarSaldo(clienteId);
     }
 
-    // ---------- Reglas del estado de un mes (en CalculadoraEstadoMes) ----------
+    // ---------- Ajustes (solo ADMIN) ----------
 
-    private LocalDate vencimiento(Cliente cliente, YearMonth mes, int tolerancia) {
-        return CalculadoraEstadoMes.vencimiento(cliente, mes, tolerancia);
-    }
-
-    private EstadoMes estadoDe(Cliente cliente, YearMonth mes, boolean pagado, int tolerancia, LocalDate hoy) {
-        return CalculadoraEstadoMes.estado(cliente, mes, pagado, tolerancia, hoy);
-    }
-
-    private MesResponse aMes(Cliente cliente, YearMonth mes, Pago pago, int tolerancia, LocalDate hoy) {
-        return new MesResponse(mes.toString(), estadoDe(cliente, mes, pago != null, tolerancia, hoy),
-                vencimiento(cliente, mes, tolerancia), pago == null ? null : aResponse(pago));
+    @Transactional
+    public EstadoCuentaResponse ajustar(Integer cargoId, AjusteRequest request, String usernameAdmin) {
+        return estadoDeCuenta(cargoService.ajustar(cargoId, request, usernameAdmin));
     }
 
     // ---------- Utilidades ----------
+
+    // Estado de un mes con cargo: PAGADO si lo abonado lo cubre; si no, PENDIENTE o VENCIDO según la fecha
+    private static EstadoMes estadoDe(Cliente cliente, SaldoCargo cargo, int tolerancia, LocalDate hoy) {
+        if (cargo.pagado()) {
+            return EstadoMes.PAGADO;
+        }
+        return hoy.isAfter(CalculadoraEstadoMes.vencimiento(cliente, cargo.periodo(), tolerancia))
+                ? EstadoMes.VENCIDO
+                : EstadoMes.PENDIENTE;
+    }
 
     private Cliente buscarCliente(Integer id) {
         return clienteRepository.findById(id)
@@ -286,14 +294,19 @@ public class PagoService {
         }
     }
 
-    private String nombreMes(YearMonth mes) {
-        String texto = mes.format(NOMBRE_MES);
-        return Character.toUpperCase(texto.charAt(0)) + texto.substring(1);
+    private AjusteResponse aAjuste(CargoAjuste a) {
+        return new AjusteResponse(a.getId(), a.getMonto(), a.getMotivo(), a.getUsuario().getNombreMostrar(),
+                a.getCreadoEn());
     }
 
-    private PagoResponse aResponse(Pago pago) {
-        return new PagoResponse(pago.getId(), YearMonth.from(pago.getPeriodo()).toString(), pago.getMonto(),
-                pago.getFechaPago(), pago.getMetodo(), pago.getObservacion(),
-                pago.getRegistradoPor().getNombreMostrar());
+    private PagoResponse aResponse(Pago pago, List<PagoAplicacion> aplicaciones) {
+        List<AplicacionResponse> aplicadoA = aplicaciones.stream()
+                .sorted(Comparator.comparing(a -> a.getCargo().getPeriodo()))
+                .map(a -> new AplicacionResponse(YearMonth.from(a.getCargo().getPeriodo()).toString(), a.getMonto()))
+                .toList();
+        BigDecimal aplicado = aplicadoA.stream().map(AplicacionResponse::monto).reduce(BigDecimal.ZERO, BigDecimal::add);
+        return new PagoResponse(pago.getId(), pago.getMonto(), pago.getFechaPago(), pago.getMetodo(),
+                pago.getObservacion(), pago.getRegistradoPor().getNombreMostrar(), aplicadoA,
+                pago.getMonto().subtract(aplicado).max(BigDecimal.ZERO));
     }
 }

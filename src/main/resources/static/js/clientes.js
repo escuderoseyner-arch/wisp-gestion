@@ -320,16 +320,16 @@
     }
   }
 
-  // Qué recordar: los meses vencidos; si está al día, el mes actual si aún no lo paga
+  // Qué recordar: lo que falta de los meses vencidos; si no tiene, lo que falta del mes actual
   function botonRecordar(cuenta, config) {
     if (clienteActual.estado === 'RETIRADO') return null;
     let periodos = cuenta.meses.filter((m) => m.estado === 'VENCIDO').map((m) => m.periodo);
-    let monto = cuenta.deuda;
+    let monto = cuenta.deudaVencida;
     if (periodos.length === 0) {
       const actual = cuenta.meses.find((m) => m.periodo === Formato.mesActual() && m.estado === 'PENDIENTE');
       if (!actual) return null;
       periodos = [actual.periodo];
-      monto = cuenta.montoSugerido;
+      monto = actual.pendiente;
     }
     return Pagos.crearBotonRecordar({
       plantilla: config.plantillaRecordatorio,
@@ -348,43 +348,73 @@
     const recordar = botonRecordar(cuenta, config);
     if (recordar) $('pagos-acciones').prepend(recordar);
 
-    let resumen = cuenta.mesesVencidos === 0
-      ? 'Al día.'
-      : 'Debe ' + cuenta.mesesVencidos + (cuenta.mesesVencidos === 1 ? ' mes' : ' meses') + ': '
-        + Pagos.dinero(moneda, cuenta.deuda) + '.';
-    if (cuenta.periodoSugerido) resumen += ' Próximo por pagar: ' + Pagos.nombreMes(cuenta.periodoSugerido) + '.';
+    // Arriba: total que debe o saldo a favor
+    let resumen;
+    if (Number(cuenta.totalPendiente) > 0) {
+      resumen = 'Debe ' + Pagos.dinero(moneda, cuenta.totalPendiente) + '.';
+      if (cuenta.mesesVencidos > 0) {
+        resumen += ' Vencido: ' + Pagos.dinero(moneda, cuenta.deudaVencida) + ' ('
+          + cuenta.mesesVencidos + (cuenta.mesesVencidos === 1 ? ' mes' : ' meses') + ').';
+      }
+    } else if (Number(cuenta.saldoAFavor) > 0) {
+      resumen = 'Al día. Saldo a favor: ' + Pagos.dinero(moneda, cuenta.saldoAFavor) + '.';
+    } else {
+      resumen = 'Al día.';
+    }
     $('pagos-resumen').textContent = resumen;
     $('pagos-resumen').classList.toggle('con-deuda', cuenta.mesesVencidos > 0);
-    $('boton-registrar-pago').hidden = cuenta.mesesPorPagar.length === 0;
+    $('boton-registrar-pago').hidden = false;
 
-    // Meses: estado de cada uno, el más reciente primero
+    // Meses: cargo, abonado y pendiente de cada uno, el más reciente primero
     $('pagos-meses').replaceChildren(...cuenta.meses.map((mes) => {
-      const detalle = mes.pago
-        ? Pagos.dinero(moneda, mes.pago.monto) + ' · pagó el ' + Pagos.fecha(mes.pago.fechaPago)
-        : Pagos.textoVence(mes);
-      return crearFila(Pagos.nombreMes(mes.periodo), detalle, Pagos.crearEstadoMes(mes.estado));
+      const partes = [Pagos.textoCargo(moneda, mes)];
+      mes.ajustes.forEach((a) => {
+        partes.push((Number(a.monto) < 0 ? 'Descuento ' : 'Recargo ')
+          + Pagos.dinero(moneda, Math.abs(Number(a.monto))) + ': ' + a.motivo);
+      });
+      if (Number(mes.pendiente) > 0) partes.push(Pagos.textoVence(mes));
+
+      const lado = document.createElement('div');
+      lado.className = 'fila-acciones';
+      lado.appendChild(Pagos.crearEstadoMes(mes.estado));
+      if (esAdmin) {
+        const ajustar = document.createElement('button');
+        ajustar.type = 'button';
+        ajustar.className = 'boton boton-secundario boton-compacto';
+        ajustar.textContent = 'Ajustar';
+        ajustar.setAttribute('aria-label', 'Ajuste o descuento de ' + Pagos.nombreMes(mes.periodo));
+        ajustar.addEventListener('click', () => ajustarMes(mes, moneda));
+        lado.appendChild(ajustar);
+      }
+      return crearFila(Pagos.nombreMes(mes.periodo), partes.join(' · '), lado);
     }));
     $('pagos-meses-vacio').hidden = cuenta.meses.length > 0;
 
-    // Historial: cada pago con su botón para eliminarlo si se registró por error
+    // Historial: cada abono, a qué meses se aplicó y su botón para eliminarlo si se registró por error
     $('pagos-historial').replaceChildren(...cuenta.historial.map((pago) => {
       const partes = [
-        Pagos.dinero(moneda, pago.monto),
         Pagos.fecha(pago.fechaPago),
         Pagos.METODOS[pago.metodo],
         'registró ' + pago.registradoPor,
       ];
+      if (pago.aplicadoA.length > 0) {
+        partes.push('Cubrió ' + pago.aplicadoA.map((a) => Pagos.nombreMes(a.periodo) + ' ('
+          + Pagos.dinero(moneda, a.monto) + ')').join(', '));
+      }
+      if (Number(pago.aFavor) > 0) partes.push(Pagos.dinero(moneda, pago.aFavor) + ' a favor');
       if (pago.observacion) partes.push(pago.observacion);
+      const titulo = 'Abono de ' + Pagos.dinero(moneda, pago.monto);
 
-      if (!esAdmin) return crearFila(Pagos.nombreMes(pago.periodo), partes.join(' · '), document.createElement('span'));
+      if (!esAdmin) return crearFila(titulo, partes.join(' · '), document.createElement('span'));
       const eliminar = document.createElement('button');
       eliminar.type = 'button';
       eliminar.className = 'boton boton-secundario boton-compacto';
       eliminar.textContent = 'Eliminar';
       Iconos.en(eliminar, 'basura');
-      eliminar.setAttribute('aria-label', 'Eliminar el pago de ' + Pagos.nombreMes(pago.periodo));
-      eliminar.addEventListener('click', () => eliminarPago(pago, eliminar));
-      return crearFila(Pagos.nombreMes(pago.periodo), partes.join(' · '), eliminar);
+      eliminar.setAttribute('aria-label', 'Eliminar el abono de ' + Pagos.dinero(moneda, pago.monto)
+        + ' del ' + Pagos.fecha(pago.fechaPago));
+      eliminar.addEventListener('click', () => eliminarPago(pago, moneda, eliminar));
+      return crearFila(titulo, partes.join(' · '), eliminar);
     }));
     $('pagos-historial-vacio').hidden = cuenta.historial.length > 0;
   }
@@ -416,10 +446,24 @@
     }
   }
 
-  async function eliminarPago(pago, boton) {
+  async function ajustarMes(mes, moneda) {
+    limpiarAvisos();
+    try {
+      if (await Pagos.abrirAjuste(mes, moneda)) {
+        Sesion.mostrarMensaje(cajaExito, 'Ajuste de ' + Pagos.nombreMes(mes.periodo) + ' guardado.');
+        await cargarPagos(clienteActual.id);
+      }
+    } catch (error) {
+      Sesion.mostrarError(cajaError, error);
+    }
+  }
+
+  async function eliminarPago(pago, moneda, boton) {
+    const descripcion = 'el abono de ' + Pagos.dinero(moneda, pago.monto) + ' del ' + Pagos.fecha(pago.fechaPago);
     const confirmado = await confirmar({
-      titulo: '¿Eliminar el pago de ' + Pagos.nombreMes(pago.periodo) + '?',
-      texto: 'Úsalo solo si se registró por error. El mes volverá a quedar sin pagar.',
+      titulo: '¿Eliminar ' + descripcion + '?',
+      texto: 'Úsalo solo si se registró por error. Los meses que cubría volverán a quedar pendientes'
+        + ' y sale de la caja.',
       boton: 'Sí, eliminar',
     });
     if (!confirmado) return;
@@ -428,7 +472,7 @@
     boton.disabled = true;
     try {
       await Sesion.api(Pagos.URL_PAGOS + '/' + pago.id, { method: 'DELETE' });
-      Sesion.mostrarMensaje(cajaExito, 'Pago de ' + Pagos.nombreMes(pago.periodo) + ' eliminado.');
+      Sesion.mostrarMensaje(cajaExito, 'Se eliminó ' + descripcion + '.');
       await cargarPagos(clienteActual.id);
     } catch (error) {
       Sesion.mostrarError(cajaError, error);

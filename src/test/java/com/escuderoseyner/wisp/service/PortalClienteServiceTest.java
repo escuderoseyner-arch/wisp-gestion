@@ -69,8 +69,9 @@ class PortalClienteServiceTest {
 
     private EstadoCuentaResponse cuentaVacia(int clienteId) {
         return new EstadoCuentaResponse(
-                new EstadoCuentaResponse.ClienteDelPago(clienteId, "C-01", "María Torres", "Estándar", EstadoCliente.ACTIVO),
-                "S/", List.of(), List.of(), List.of(), null, new BigDecimal("79.00"), 0, BigDecimal.ZERO);
+                new EstadoCuentaResponse.ClienteDelPago(clienteId, "C-01", "María Torres", "Estándar",
+                        new BigDecimal("79.00"), EstadoCliente.ACTIVO),
+                "S/", List.of(), List.of(), BigDecimal.ZERO, BigDecimal.ZERO, 0, BigDecimal.ZERO);
     }
 
     private ConfiguracionResponse configuracion() {

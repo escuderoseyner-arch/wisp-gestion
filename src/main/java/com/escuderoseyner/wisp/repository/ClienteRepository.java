@@ -28,16 +28,13 @@ public interface ClienteRepository extends JpaRepository<Cliente, Integer> {
             """)
     List<Cliente> buscar(Collection<EstadoCliente> estados, String zona, String busqueda);
 
-    // Clientes que cuentan en el resumen de un mes: los vigentes hoy, los retirados en ese mes o después
-    // (ese mes todavía eran clientes) y cualquiera que tenga un pago de ese mes.
-    // Si de verdad le tocaba pagar ese mes lo decide CalculadoraEstadoMes (inicio y retiro).
+    // Clientes que cuentan en el resumen de un mes: los que tienen un cargo ese mes
+    // (incluye a los retirados después, que ese mes todavía eran clientes)
     @Query("""
             SELECT c FROM Cliente c JOIN FETCH c.plan
-            WHERE c.estado <> com.escuderoseyner.wisp.model.EstadoCliente.RETIRADO
-               OR c.fechaRetiro >= :inicioMes
-               OR c.id IN (SELECT p.cliente.id FROM Pago p WHERE p.periodo = :inicioMes)
+            WHERE c.id IN (SELECT g.cliente.id FROM Cargo g WHERE g.periodo = :inicioMes)
             """)
-    List<Cliente> findParaResumenDelMes(LocalDate inicioMes);
+    List<Cliente> findConCargoEn(LocalDate inicioMes);
 
     // Zonas ya usadas, para el filtro y para sugerirlas al escribir
     @Query("SELECT DISTINCT c.zona FROM Cliente c WHERE c.zona IS NOT NULL ORDER BY c.zona")

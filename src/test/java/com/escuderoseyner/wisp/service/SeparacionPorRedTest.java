@@ -3,6 +3,7 @@ package com.escuderoseyner.wisp.service;
 import com.escuderoseyner.wisp.dto.RegistrarPagoRequest;
 import com.escuderoseyner.wisp.dto.ResumenMesResponse;
 import com.escuderoseyner.wisp.dto.RetiroCajaRequest;
+import com.escuderoseyner.wisp.dto.SimularPagoRequest;
 import com.escuderoseyner.wisp.model.Caja;
 import com.escuderoseyner.wisp.model.Cliente;
 import com.escuderoseyner.wisp.model.EstadoCliente;
@@ -13,9 +14,12 @@ import com.escuderoseyner.wisp.model.Red;
 import com.escuderoseyner.wisp.repository.AccionColaRepository;
 import com.escuderoseyner.wisp.repository.CajaMovimientoRepository;
 import com.escuderoseyner.wisp.repository.CajaRepository;
+import com.escuderoseyner.wisp.repository.CargoAjusteRepository;
+import com.escuderoseyner.wisp.repository.CargoRepository;
 import com.escuderoseyner.wisp.repository.ClienteRepository;
 import com.escuderoseyner.wisp.repository.ColaRepository;
 import com.escuderoseyner.wisp.repository.ConsumoMensualRepository;
+import com.escuderoseyner.wisp.repository.PagoAplicacionRepository;
 import com.escuderoseyner.wisp.repository.PagoRepository;
 import com.escuderoseyner.wisp.repository.RedRepository;
 import com.escuderoseyner.wisp.repository.UsuarioRepository;
@@ -59,6 +63,10 @@ class SeparacionPorRedTest {
     @Mock private RedRepository redRepository;
     @Mock private SincronizacionService sincronizacionService;
     @Mock private PagoRepository pagoRepository;
+    @Mock private CargoRepository cargoRepository;
+    @Mock private CargoAjusteRepository ajusteRepository;
+    @Mock private PagoAplicacionRepository aplicacionRepository;
+    @Mock private CargoService cargoService;
     @Mock private ConfiguracionService configuracionService;
     @Mock private CajaService cajaServiceMock;
     @Mock private CajaRepository cajaRepository;
@@ -81,16 +89,16 @@ class SeparacionPorRedTest {
     @BeforeEach
     void preparar() {
         clienteService = new ClienteService(clienteRepository, usuarioRepository, planService, redRepository,
-                sincronizacionService, alcanceRedes);
-        pagoService = new PagoService(pagoRepository, clienteRepository, usuarioRepository, configuracionService,
-                cajaServiceMock, alcanceRedes);
+                sincronizacionService, cargoService, alcanceRedes);
+        pagoService = new PagoService(pagoRepository, clienteRepository, usuarioRepository, cargoRepository,
+                ajusteRepository, aplicacionRepository, cargoService, configuracionService, cajaServiceMock, alcanceRedes);
         cajaService = new CajaService(cajaRepository, movimientoRepository, usuarioRepository, pagoRepository,
                 configuracionService, alcanceRedes);
         colaService = new ColaService(colaRepository, accionColaRepository, redRepository, clienteRepository,
                 usuarioRepository, sincronizacionService, consumoMensualRepository, redService, alcanceRedes,
-                pagoRepository, configuracionService);
-        panelService = new PanelService(clienteRepository, pagoRepository, pagoService, configuracionService,
-                alcanceRedes);
+                cargoRepository, configuracionService);
+        panelService = new PanelService(clienteRepository, pagoRepository, cargoRepository, pagoService,
+                configuracionService, alcanceRedes);
 
         deShiaunto = cliente(10, "C-10", red(SHIAUNTO, "Shiaunto"), "50.00");
         deCuypirmarca = cliente(20, "CP-01", red(CUYPIRMARCA, "Cuypirmarca"), "40.00");
@@ -101,7 +109,7 @@ class SeparacionPorRedTest {
         when(clienteRepository.findById(20)).thenReturn(Optional.of(deCuypirmarca));
         when(clienteRepository.findById(30)).thenReturn(Optional.of(sinRed));
         when(clienteRepository.buscar(any(), any(), any())).thenReturn(List.of(deShiaunto, deCuypirmarca, sinRed));
-        when(clienteRepository.findParaResumenDelMes(any())).thenReturn(List.of(deShiaunto, deCuypirmarca, sinRed));
+        when(clienteRepository.findConCargoEn(any())).thenReturn(List.of(deShiaunto, deCuypirmarca, sinRed));
         when(configuracionService.moneda()).thenReturn("S/");
         when(configuracionService.diasTolerancia()).thenReturn(5);
     }
@@ -143,12 +151,23 @@ class SeparacionPorRedTest {
     // ---------- Pagos ----------
 
     @Test
-    @DisplayName("No puede registrar un pago de un cliente de otra red: 403 y no se guarda nada")
+    @DisplayName("No puede registrar un abono de un cliente de otra red: 403 y no se guarda nada")
     void noRegistraPagoDeOtraRed() {
-        var pedido = new RegistrarPagoRequest(20, List.of(YearMonth.now().toString()), new BigDecimal("40.00"),
-                LocalDate.now(), MetodoPago.values()[0], null);
+        var pedido = new RegistrarPagoRequest(20, new BigDecimal("40.00"), LocalDate.now(), MetodoPago.values()[0], null);
         assertThatThrownBy(() -> pagoService.registrar(pedido, "lucho")).isInstanceOf(AccesoDenegadoException.class);
-        verify(pagoRepository, never()).save(any());
+        verify(pagoRepository, never()).saveAndFlush(any());
+        verify(cajaServiceMock, never()).registrarIngresoDePago(any());
+        verify(cargoService, never()).sincronizar(any(Cliente.class));
+    }
+
+    @Test
+    @DisplayName("Tampoco puede ver cómo se repartiría un abono de otra red (ni de un cliente sin red)")
+    void noSimulaPagoDeOtraRed() {
+        assertThatThrownBy(() -> pagoService.simular(new SimularPagoRequest(20, new BigDecimal("40.00"))))
+                .isInstanceOf(AccesoDenegadoException.class);
+        assertThatThrownBy(() -> pagoService.simular(new SimularPagoRequest(30, new BigDecimal("30.00"))))
+                .isInstanceOf(AccesoDenegadoException.class);
+        verify(cargoService, never()).sincronizar(any(Cliente.class));
     }
 
     @Test
@@ -162,8 +181,12 @@ class SeparacionPorRedTest {
     @DisplayName("El resumen del mes del operador solo suma cobrado y pendiente de su red")
     void totalesSoloDeSuRed() {
         YearMonth mes = YearMonth.now();
-        when(pagoRepository.findDelPeriodo(mes.atDay(1))).thenReturn(List.of(pago(1, deShiaunto, "50.00"),
-                pago(2, deCuypirmarca, "40.00")));
+        // Los dos pagaron su mes completo: [id, cliente, periodo, monto, ajustes, abonado]
+        when(cargoRepository.findSaldosDelPeriodo(mes.atDay(1))).thenReturn(List.<Object[]>of(
+                new Object[]{1, 10, mes.atDay(1), new BigDecimal("50.00"), BigDecimal.ZERO, new BigDecimal("50.00")},
+                new Object[]{2, 20, mes.atDay(1), new BigDecimal("40.00"), BigDecimal.ZERO, new BigDecimal("40.00")}));
+        when(pagoRepository.findRecibidosEntre(mes.atDay(1), mes.atEndOfMonth()))
+                .thenReturn(List.of(pago(1, deShiaunto, "50.00"), pago(2, deCuypirmarca, "40.00")));
 
         ResumenMesResponse resumen = pagoService.resumenDelMes((String) null, null);
 
@@ -232,7 +255,6 @@ class SeparacionPorRedTest {
         Pago p = new Pago();
         p.setId(id);
         p.setCliente(cliente);
-        p.setPeriodo(YearMonth.now().atDay(1));
         p.setMonto(new BigDecimal(monto));
         p.setFechaPago(LocalDate.now());
         com.escuderoseyner.wisp.model.Usuario admin = new com.escuderoseyner.wisp.model.Usuario();

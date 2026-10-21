@@ -79,7 +79,8 @@ public class SecurityConfig {
                                 "/api/admin/pagos/**",
                                 "/api/admin/cajas", "/api/admin/cajas/{id}", "/api/admin/cajas/{id}/movimientos")
                             .hasAnyRole("ADMIN", "OPERADOR")
-                        .requestMatchers(HttpMethod.POST, "/api/admin/pagos", "/api/admin/cajas/{id}/retiros")
+                        .requestMatchers(HttpMethod.POST, "/api/admin/pagos", "/api/admin/pagos/simular",
+                                "/api/admin/cajas/{id}/retiros")
                             .hasAnyRole("ADMIN", "OPERADOR")
                         // Todo lo demás de /api/admin (editar, borrar, redes, configuración, cuentas): solo ADMIN
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")

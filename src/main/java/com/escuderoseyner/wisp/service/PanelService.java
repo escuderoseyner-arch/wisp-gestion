@@ -1,12 +1,12 @@
 package com.escuderoseyner.wisp.service;
 
 import com.escuderoseyner.wisp.dto.ConfiguracionResponse;
-import com.escuderoseyner.wisp.dto.EstadoMes;
 import com.escuderoseyner.wisp.dto.PanelResponse;
 import com.escuderoseyner.wisp.dto.ResumenMesResponse;
 import com.escuderoseyner.wisp.model.Cliente;
 import com.escuderoseyner.wisp.model.EstadoCliente;
 import com.escuderoseyner.wisp.model.Pago;
+import com.escuderoseyner.wisp.repository.CargoRepository;
 import com.escuderoseyner.wisp.repository.ClienteRepository;
 import com.escuderoseyner.wisp.repository.PagoRepository;
 import com.escuderoseyner.wisp.security.AlcanceRedes;
@@ -22,10 +22,8 @@ import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 @Service
 public class PanelService {
@@ -35,15 +33,17 @@ public class PanelService {
 
     private final ClienteRepository clienteRepository;
     private final PagoRepository pagoRepository;
+    private final CargoRepository cargoRepository;
     private final PagoService pagoService;
     private final ConfiguracionService configuracionService;
     private final AlcanceRedes alcanceRedes;
 
     public PanelService(ClienteRepository clienteRepository, PagoRepository pagoRepository,
-                        PagoService pagoService, ConfiguracionService configuracionService,
-                        AlcanceRedes alcanceRedes) {
+                        CargoRepository cargoRepository, PagoService pagoService,
+                        ConfiguracionService configuracionService, AlcanceRedes alcanceRedes) {
         this.clienteRepository = clienteRepository;
         this.pagoRepository = pagoRepository;
+        this.cargoRepository = cargoRepository;
         this.pagoService = pagoService;
         this.configuracionService = configuracionService;
         this.alcanceRedes = alcanceRedes;
@@ -60,9 +60,6 @@ public class PanelService {
 
         // Resumen del mes actual (mismo cálculo que la pantalla de pagos)
         ResumenMesResponse mes = pagoService.resumenFiltrado(actual, filtro);
-        BigDecimal esperado = mes.clientes().stream()
-                .map(ResumenMesResponse.FilaMes::precioPlan)
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
 
         List<Cliente> vigentes = clienteRepository.buscar(ClienteService.VIGENTES, null, null).stream()
                 .filter(filtro::incluye)
@@ -70,47 +67,52 @@ public class PanelService {
                 .toList();
         int activos = (int) vigentes.stream().filter(c -> c.getEstado() == EstadoCliente.ACTIVO).count();
 
-        // Meses pagados de cada cliente, en una sola consulta liviana
-        Map<Integer, Set<YearMonth>> pagadosPorCliente = new HashMap<>();
-        for (Object[] fila : pagoRepository.findClienteYPeriodo()) {
-            pagadosPorCliente.computeIfAbsent((Integer) fila[0], id -> new HashSet<>())
-                    .add(YearMonth.from((LocalDate) fila[1]));
+        // Cargos con lo que falta pagar de cada cliente, en una sola consulta
+        Map<Integer, List<SaldoCargo>> cargosPorCliente = new HashMap<>();
+        for (Object[] fila : cargoRepository.findSaldos()) {
+            SaldoCargo s = SaldoCargo.de(fila);
+            cargosPorCliente.computeIfAbsent(s.clienteId(), id -> new ArrayList<>()).add(s);
         }
 
         List<PanelResponse.Atrasado> atrasados = new ArrayList<>();
         List<PanelResponse.ProximoAVencer> proximos = new ArrayList<>();
         for (Cliente cliente : vigentes) {
-            Set<YearMonth> pagados = pagadosPorCliente.getOrDefault(cliente.getId(), Set.of());
-            BigDecimal precio = cliente.getPlan().getPrecio();
+            List<SaldoCargo> cargos = cargosPorCliente.getOrDefault(cliente.getId(), List.of()).stream()
+                    .filter(s -> !s.pagado())
+                    .sorted(Comparator.comparing(SaldoCargo::periodo))
+                    .toList();
 
-            // Atrasados: meses VENCIDOS desde su inicio hasta hoy
+            // Atrasados: meses con algo pendiente que ya pasaron el día de pago + tolerancia
             List<String> vencidos = new ArrayList<>();
+            BigDecimal deuda = BigDecimal.ZERO;
             LocalDate primerVencimiento = null;
-            for (YearMonth m = YearMonth.from(cliente.getFechaInicio()); !m.isAfter(actual); m = m.plusMonths(1)) {
-                if (CalculadoraEstadoMes.estado(cliente, m, pagados.contains(m), tolerancia, hoy) == EstadoMes.VENCIDO) {
+            for (SaldoCargo s : cargos) {
+                LocalDate vence = CalculadoraEstadoMes.vencimiento(cliente, s.periodo(), tolerancia);
+                if (hoy.isAfter(vence)) {
                     if (primerVencimiento == null) {
-                        primerVencimiento = CalculadoraEstadoMes.vencimiento(cliente, m, tolerancia);
+                        primerVencimiento = vence;
                     }
-                    vencidos.add(m.toString());
+                    vencidos.add(s.periodo().toString());
+                    deuda = deuda.add(s.pendiente());
                 }
             }
             if (!vencidos.isEmpty()) {
                 atrasados.add(new PanelResponse.Atrasado(cliente.getId(), cliente.getCodigo(), cliente.getNombres(),
-                        cliente.getZona(), cliente.getCelular(), vencidos,
-                        precio.multiply(BigDecimal.valueOf(vencidos.size())),
+                        cliente.getZona(), cliente.getCelular(), vencidos, deuda,
                         ChronoUnit.DAYS.between(primerVencimiento, hoy)));
             }
 
             // Próximos a vencer: este mes o el siguiente (con tolerancia, el plazo puede caer el mes que viene)
-            for (YearMonth m : List.of(actual, actual.plusMonths(1))) {
-                if (pagados.contains(m) || !CalculadoraEstadoMes.aplica(cliente, m)) {
+            for (SaldoCargo s : cargos) {
+                if (!s.periodo().equals(actual) && !s.periodo().equals(actual.plusMonths(1))) {
                     continue;
                 }
-                LocalDate vence = CalculadoraEstadoMes.vencimiento(cliente, m, tolerancia);
+                LocalDate vence = CalculadoraEstadoMes.vencimiento(cliente, s.periodo(), tolerancia);
                 long dias = ChronoUnit.DAYS.between(hoy, vence);
                 if (dias >= 0 && dias <= DIAS_PROXIMOS) {
                     proximos.add(new PanelResponse.ProximoAVencer(cliente.getId(), cliente.getCodigo(),
-                            cliente.getNombres(), cliente.getZona(), cliente.getCelular(), m.toString(), vence, dias, precio));
+                            cliente.getNombres(), cliente.getZona(), cliente.getCelular(), s.periodo().toString(),
+                            vence, dias, s.pendiente()));
                 }
             }
         }
@@ -129,7 +131,7 @@ public class PanelService {
                 .map(PanelResponse.PagoDeLaSemana::monto)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
 
-        return new PanelResponse(mes.moneda(), mes.periodo(), esperado, mes.cobrado(), mes.pendiente(),
+        return new PanelResponse(mes.moneda(), mes.periodo(), mes.esperado(), mes.cobrado(), mes.pendiente(),
                 activos, vigentes.size() - activos, atrasados, proximos, DIAS_PROXIMOS,
                 lunes, domingo, semana, totalSemana, config.plantillaRecordatorio(), config.codigoPais());
     }
@@ -137,6 +139,6 @@ public class PanelService {
     private PanelResponse.PagoDeLaSemana aPagoDeLaSemana(Pago p) {
         Cliente c = p.getCliente();
         return new PanelResponse.PagoDeLaSemana(p.getId(), c.getId(), c.getCodigo(), c.getNombres(),
-                YearMonth.from(p.getPeriodo()).toString(), p.getMonto(), p.getFechaPago(), p.getMetodo());
+                p.getMonto(), p.getFechaPago(), p.getMetodo());
     }
 }

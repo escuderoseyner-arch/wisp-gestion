@@ -1,5 +1,6 @@
 package com.escuderoseyner.wisp.service;
 
+import com.escuderoseyner.wisp.dto.AplicacionResponse;
 import com.escuderoseyner.wisp.dto.ConfiguracionResponse;
 import com.escuderoseyner.wisp.dto.EstadoCuentaResponse;
 import com.escuderoseyner.wisp.dto.EstadoMes;
@@ -42,17 +43,18 @@ public class PortalClienteService {
         Plan plan = cliente.getPlan();
         BigDecimal precio = plan.getPrecio();
 
+        // Lo que falta pagar de cada mes vencido
         List<PortalClienteResponse.MesPorPagar> vencidos = cuenta.meses().stream()
                 .filter(m -> m.estado() == EstadoMes.VENCIDO)
                 .sorted(Comparator.comparing(MesResponse::periodo))
-                .map(m -> new PortalClienteResponse.MesPorPagar(m.periodo(), m.vence(), precio))
+                .map(m -> new PortalClienteResponse.MesPorPagar(m.periodo(), m.vence(), m.pendiente()))
                 .toList();
 
-        // El mes impago más antiguo que todavía no vence
-        PortalClienteResponse.MesPorPagar proximo = cuenta.mesesPorPagar().stream()
+        // El mes pendiente más antiguo que todavía no vence
+        PortalClienteResponse.MesPorPagar proximo = cuenta.meses().stream()
                 .filter(m -> m.estado() == EstadoMes.PENDIENTE)
-                .findFirst()
-                .map(m -> new PortalClienteResponse.MesPorPagar(m.periodo(), m.vence(), precio))
+                .min(Comparator.comparing(MesResponse::periodo))
+                .map(m -> new PortalClienteResponse.MesPorPagar(m.periodo(), m.vence(), m.pendiente()))
                 .orElse(null);
 
         return new PortalClienteResponse(
@@ -63,9 +65,12 @@ public class PortalClienteService {
                 cuenta.moneda(),
                 proximo,
                 vencidos,
-                cuenta.deuda(),
+                cuenta.deudaVencida(),
+                cuenta.saldoAFavor(),
                 cuenta.historial().stream()
-                        .map(p -> new PortalClienteResponse.PagoDelPortal(p.periodo(), p.monto(), p.fechaPago(), p.metodo()))
+                        .map(p -> new PortalClienteResponse.PagoDelPortal(
+                                p.aplicadoA().stream().map(AplicacionResponse::periodo).toList(),
+                                p.monto(), p.fechaPago(), p.metodo()))
                         .toList(),
                 new PortalClienteResponse.DatosParaPagar(config.yapeNumero(), config.yapeTitular(), config.cuentaBancaria()),
                 new PortalClienteResponse.Soporte(config.codigoPais(), config.whatsappSoporte()));

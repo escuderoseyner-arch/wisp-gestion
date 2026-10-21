@@ -8,7 +8,7 @@ import com.escuderoseyner.wisp.model.EstadoCliente;
 import com.escuderoseyner.wisp.model.Plan;
 import com.escuderoseyner.wisp.model.Red;
 import com.escuderoseyner.wisp.repository.ColaRepository;
-import com.escuderoseyner.wisp.repository.PagoRepository;
+import com.escuderoseyner.wisp.repository.CargoRepository;
 import com.escuderoseyner.wisp.security.TokenRed;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -44,7 +44,7 @@ class AvisoServiceTest {
     private ColaRepository colaRepository;
 
     @Mock
-    private PagoRepository pagoRepository;
+    private CargoRepository cargoRepository;
 
     @Mock
     private ConfiguracionService configuracionService;
@@ -82,7 +82,9 @@ class AvisoServiceTest {
 
         when(colaRepository.findByPortalTokenHash(anyString())).thenReturn(Optional.empty());
         when(colaRepository.findByPortalTokenHash(TokenRed.hash(TOKEN))).thenReturn(Optional.of(cola));
-        when(pagoRepository.findByClienteIdOrderByPeriodoDesc(7)).thenReturn(List.of());
+        // Su cargo de este mes: 79.00 sin abonos
+        when(cargoRepository.findSaldosDeCliente(7)).thenReturn(List.<Object[]>of(new Object[]{1, 7,
+                LocalDate.now().withDayOfMonth(1), new BigDecimal("79.00"), BigDecimal.ZERO, BigDecimal.ZERO}));
         when(configuracionService.obtener()).thenReturn(new ConfiguracionResponse("Empresa Demo", null, null,
                 "900000000", "51", "900000000", "Empresa Demo", null, 3, "Hola", "S/",
                 "Suave {nombre}", "Vencido {nombre}", "Suspendido {nombre}"));

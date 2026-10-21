@@ -1,8 +1,11 @@
 package com.escuderoseyner.wisp.controller;
 
+import com.escuderoseyner.wisp.dto.AjusteRequest;
 import com.escuderoseyner.wisp.dto.EstadoCuentaResponse;
 import com.escuderoseyner.wisp.dto.RegistrarPagoRequest;
 import com.escuderoseyner.wisp.dto.ResumenMesResponse;
+import com.escuderoseyner.wisp.dto.SimulacionPagoResponse;
+import com.escuderoseyner.wisp.dto.SimularPagoRequest;
 import com.escuderoseyner.wisp.service.PagoService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -19,7 +22,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/admin/pagos") // /api/admin/**: solo ADMIN (ver SecurityConfig)
+@RequestMapping("/api/admin/pagos") // el OPERADOR solo ve, simula y registra abonos (ver SecurityConfig)
 public class PagoController {
 
     private final PagoService pagoService;
@@ -40,12 +43,26 @@ public class PagoController {
         return pagoService.estadoDeCuentaParaPersonal(clienteId);
     }
 
+    // Antes de guardar: cómo se repartiría el monto ("Cubre octubre completo y S/ 21.00 de noviembre")
+    @PostMapping("/simular")
+    public SimulacionPagoResponse simular(@Valid @RequestBody SimularPagoRequest request) {
+        return pagoService.simular(request);
+    }
+
     // registrado_por = el admin del token, nunca un dato enviado por el navegador
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public EstadoCuentaResponse registrar(@AuthenticationPrincipal Jwt jwt,
                                           @Valid @RequestBody RegistrarPagoRequest request) {
         return pagoService.registrar(request, jwt.getSubject());
+    }
+
+    // Ajuste o descuento de un mes: solo ADMIN (ver SecurityConfig), con motivo obligatorio
+    @PostMapping("/cargos/{cargoId}/ajustes")
+    @ResponseStatus(HttpStatus.CREATED)
+    public EstadoCuentaResponse ajustar(@AuthenticationPrincipal Jwt jwt, @PathVariable Integer cargoId,
+                                        @Valid @RequestBody AjusteRequest request) {
+        return pagoService.ajustar(cargoId, request, jwt.getSubject());
     }
 
     @DeleteMapping("/{id}")

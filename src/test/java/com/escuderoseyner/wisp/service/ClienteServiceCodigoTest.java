@@ -30,6 +30,7 @@ class ClienteServiceCodigoTest {
     @Mock private PlanService planService;
     @Mock private RedRepository redRepository;
     @Mock private SincronizacionService sincronizacionService;
+    @Mock private CargoService cargoService;
     @Mock private AlcanceRedes alcanceRedes;
 
     private ClienteService servicio;
@@ -37,7 +38,7 @@ class ClienteServiceCodigoTest {
     @BeforeEach
     void preparar() {
         servicio = new ClienteService(clienteRepository, usuarioRepository, planService, redRepository,
-                sincronizacionService, alcanceRedes);
+                sincronizacionService, cargoService, alcanceRedes);
     }
 
     @Test

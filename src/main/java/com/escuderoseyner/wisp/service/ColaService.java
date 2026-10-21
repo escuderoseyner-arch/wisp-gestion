@@ -14,7 +14,7 @@ import com.escuderoseyner.wisp.repository.AccionColaRepository;
 import com.escuderoseyner.wisp.repository.ClienteRepository;
 import com.escuderoseyner.wisp.repository.ColaRepository;
 import com.escuderoseyner.wisp.repository.ConsumoMensualRepository;
-import com.escuderoseyner.wisp.repository.PagoRepository;
+import com.escuderoseyner.wisp.repository.CargoRepository;
 import com.escuderoseyner.wisp.repository.RedRepository;
 import com.escuderoseyner.wisp.repository.UsuarioRepository;
 import com.escuderoseyner.wisp.security.AlcanceRedes;
@@ -29,7 +29,6 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 // Lo que el ADMIN ve y hace con las colas: listado con diferencias, corte/reconexión y "aplicar diferencias"
 @Service
@@ -44,14 +43,14 @@ public class ColaService {
     private final ConsumoMensualRepository consumoMensualRepository;
     private final RedService redService;
     private final AlcanceRedes alcanceRedes;
-    private final PagoRepository pagoRepository;
+    private final CargoRepository cargoRepository;
     private final ConfiguracionService configuracionService;
 
     public ColaService(ColaRepository colaRepository, AccionColaRepository accionColaRepository,
                        RedRepository redRepository, ClienteRepository clienteRepository,
                        UsuarioRepository usuarioRepository, SincronizacionService sincronizacionService,
                        ConsumoMensualRepository consumoMensualRepository, RedService redService,
-                       AlcanceRedes alcanceRedes, PagoRepository pagoRepository,
+                       AlcanceRedes alcanceRedes, CargoRepository cargoRepository,
                        ConfiguracionService configuracionService) {
         this.colaRepository = colaRepository;
         this.accionColaRepository = accionColaRepository;
@@ -62,7 +61,7 @@ public class ColaService {
         this.consumoMensualRepository = consumoMensualRepository;
         this.redService = redService;
         this.alcanceRedes = alcanceRedes;
-        this.pagoRepository = pagoRepository;
+        this.cargoRepository = cargoRepository;
         this.configuracionService = configuracionService;
     }
 
@@ -106,8 +105,8 @@ public class ColaService {
         List<PanelRedResponse.ColaConDiferencias> diferencias = new ArrayList<>();
         List<PanelRedResponse.ClienteEnAviso> enAviso = new ArrayList<>();
         boolean avisoRed = Boolean.TRUE.equals(red.getAvisoActivo());
-        Map<Integer, Set<YearMonth>> pagados = avisoRed
-                ? AvisoWifi.agruparPagados(pagoRepository.findClienteYPeriodoDeRed(redId))
+        Map<Integer, Map<YearMonth, BigDecimal>> pendientes = avisoRed
+                ? AvisoWifi.agruparPendientes(cargoRepository.findSaldosDeRed(redId))
                 : Map.of();
         int tolerancia = configuracionService.diasTolerancia();
         for (Cola c : colaRepository.findByRedId(redId)) {
@@ -127,13 +126,12 @@ public class ColaService {
                     && cliente.getEstado() == EstadoCliente.ACTIVO && !cliente.getCorteManual()
                     && !Boolean.TRUE.equals(cliente.getSinAviso());
             if (avisoRed && (c.getAviso() || entendido)) {
-                Set<YearMonth> suyos = pagados.getOrDefault(cliente.getId(), Set.of());
+                Map<YearMonth, BigDecimal> suyos = pendientes.getOrDefault(cliente.getId(), Map.of());
                 AvisoWifi.Etapa etapa = AvisoWifi.etapa(cliente, suyos, tolerancia, ahora.toLocalDate());
                 if (etapa != AvisoWifi.Etapa.NINGUNA) {
-                    int meses = AvisoWifi.mesesEnAviso(cliente, suyos, ahora.toLocalDate()).size();
+                    List<YearMonth> meses = AvisoWifi.mesesEnAviso(cliente, suyos, ahora.toLocalDate());
                     enAviso.add(new PanelRedResponse.ClienteEnAviso(cliente.getId(), cliente.getCodigo(),
-                            cliente.getNombres(), etapa,
-                            cliente.getPlan().getPrecio().multiply(BigDecimal.valueOf(meses)),
+                            cliente.getNombres(), etapa, AvisoWifi.montoEnAviso(suyos, meses),
                             c.getAviso() ? null : cliente.getAvisoPospuestoHasta(), c.getRepAviso()));
                 }
             }

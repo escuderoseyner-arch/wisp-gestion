@@ -52,8 +52,7 @@
         detalle: [a.zona || 'Sin zona', 'Debe ' + meses + ': ' + Formato.mesesEnTexto(a.periodos)].join(' · '),
         destacado: dinero(a.deuda),
         nota: a.diasAtraso === 1 ? '1 día de atraso' : a.diasAtraso + ' días de atraso',
-        periodoPago: a.periodos[0],
-        recordar: { periodos: a.periodos, monto: a.deuda }, // debe todos sus meses vencidos
+        recordar: { periodos: a.periodos, monto: a.deuda }, // lo que falta de sus meses vencidos
       });
     }));
     $('atrasados-vacio').hidden = p.atrasados.length > 0;
@@ -64,8 +63,7 @@
       detalle: [x.zona || 'Sin zona', Formato.nombreMes(x.periodo)].join(' · '),
       destacado: dinero(x.monto),
       nota: textoDias(x.diasRestantes) + ' (' + Formato.fecha(x.vence) + ')',
-      periodoPago: x.periodo,
-      recordar: { periodos: [x.periodo], monto: x.monto }, // el mes que está por vencer
+      recordar: { periodos: [x.periodo], monto: x.monto }, // lo que falta del mes que está por vencer
     })));
     $('proximos-vacio').hidden = p.proximos.length > 0;
 
@@ -74,7 +72,7 @@
     $('semana-rango').textContent = 'Del lunes ' + Formato.fecha(p.semanaDesde) + ' al domingo ' + Formato.fecha(p.semanaHasta);
     $('lista-semana').replaceChildren(...p.pagosSemana.map((pago) => {
       const item = crearItem(pago.codigo + ' · ' + pago.nombres,
-        Formato.nombreMes(pago.periodo) + ' · ' + Formato.fecha(pago.fechaPago) + ' · ' + Pagos.METODOS[pago.metodo]);
+        Formato.fecha(pago.fechaPago) + ' · ' + Pagos.METODOS[pago.metodo]);
       const monto = document.createElement('strong');
       monto.className = 'fila-monto';
       monto.textContent = dinero(pago.monto);
@@ -91,7 +89,7 @@
   }
 
   // Fila de un cliente con sus acciones. Siempre textContent, nunca innerHTML.
-  function crearFilaCliente(fila, { detalle, destacado, nota, periodoPago, recordar }) {
+  function crearFilaCliente(fila, { detalle, destacado, nota, recordar }) {
     const item = crearItem(fila.codigo + ' · ' + fila.nombres, detalle);
     item.classList.add('fila-cliente');
 
@@ -113,7 +111,7 @@
     registrar.textContent = 'Registrar pago';
     Iconos.en(registrar, 'mas');
     registrar.setAttribute('aria-label', 'Registrar pago de ' + fila.nombres);
-    registrar.addEventListener('click', () => registrarPago(fila, periodoPago, registrar));
+    registrar.addEventListener('click', () => registrarPago(fila, registrar));
 
     const ver = document.createElement('a');
     ver.className = 'boton boton-secundario boton-compacto';
@@ -152,12 +150,12 @@
     return item;
   }
 
-  async function registrarPago(fila, periodo, boton) {
+  async function registrarPago(fila, boton) {
     Sesion.ocultar(cajaExito);
     Sesion.ocultar(cajaError);
     boton.disabled = true;
     try {
-      if (await Pagos.abrirFormulario(fila.clienteId, periodo)) {
+      if (await Pagos.abrirFormulario(fila.clienteId)) {
         Sesion.mostrarMensaje(cajaExito, 'Pago de ' + fila.codigo + ' registrado.');
         await cargar();
       }

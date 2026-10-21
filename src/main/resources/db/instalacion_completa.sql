@@ -2,9 +2,9 @@
 --  SISTEMA DE GESTIÓN PARA PROVEEDORES DE INTERNET (WISP)
 --  INSTALACIÓN COMPLETA para una base de datos NUEVA (MySQL 8.x)
 --
---  Equivale a wisp_db.sql + 002 + 003 + 004 + 005 + 006 + 007 + 008 + 009 + 010, con los cambios ya
+--  Equivale a wisp_db.sql + 002 + 003 + 004 + 005 + 006 + 007 + 008 + 009 + 010 + 011, con los cambios ya
 --  integrados en cada tabla (sin los pagos de ejemplo).
---  Si tu base ya existe, NO uses este archivo: usa los scripts 002-010.
+--  Si tu base ya existe, NO uses este archivo: usa los scripts 002-011.
 --
 --  Ejecutar UNA sola vez con el usuario administrador del servidor
 --  (root en local; avnadmin en Aiven).
@@ -182,12 +182,14 @@ CREATE TABLE tokens_recuperacion (
 );
 
 -- ---------------------------------------------------------------------
--- 5. PAGOS ("periodo" = primer día del mes que se paga)
+-- 5. PAGOS: cada pago es un ABONO (solo un monto). A qué meses se aplicó
+--    está en pago_aplicaciones. "periodo" solo lo tienen los pagos de antes
+--    de los abonos (script 011); en los abonos nuevos es NULL.
 -- ---------------------------------------------------------------------
 CREATE TABLE pagos (
   id              INT AUTO_INCREMENT PRIMARY KEY,
   cliente_id      INT          NOT NULL,
-  periodo         DATE         NOT NULL,
+  periodo         DATE         NULL,
   monto           DECIMAL(8,2) NOT NULL,
   metodo          ENUM('YAPE','PLIN','TRANSFERENCIA','EFECTIVO','OTRO') NOT NULL,
   fecha_pago      DATE         NOT NULL,
@@ -197,13 +199,54 @@ CREATE TABLE pagos (
 
   CONSTRAINT fk_pago_cliente  FOREIGN KEY (cliente_id)     REFERENCES clientes(id),
   CONSTRAINT fk_pago_usuario  FOREIGN KEY (registrado_por) REFERENCES usuarios(id),
-  -- Evita registrar dos veces el mismo mes del mismo cliente
-  CONSTRAINT uk_pago_mes      UNIQUE (cliente_id, periodo),
   CONSTRAINT chk_pago_monto   CHECK (monto > 0),
   CONSTRAINT chk_pago_periodo CHECK (DAY(periodo) = 1)
 );
 
 CREATE INDEX idx_pagos_periodo ON pagos (periodo);
+CREATE INDEX idx_pagos_cliente ON pagos (cliente_id, fecha_pago);
+
+-- 5.1 CARGOS: uno por cliente y mes, con el precio de su plan al generarse (no cambia)
+CREATE TABLE cargos (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  cliente_id  INT          NOT NULL,
+  periodo     DATE         NOT NULL,                  -- primer día del mes
+  monto       DECIMAL(8,2) NOT NULL,
+  creado_en   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_cargo_cliente  FOREIGN KEY (cliente_id) REFERENCES clientes(id),
+  CONSTRAINT uk_cargo_mes      UNIQUE (cliente_id, periodo),
+  CONSTRAINT chk_cargo_monto   CHECK (monto > 0),
+  CONSTRAINT chk_cargo_periodo CHECK (DAY(periodo) = 1),
+  INDEX idx_cargos_periodo (periodo)
+);
+
+-- 5.2 AJUSTES de un mes: solo el ADMIN, con motivo. Negativo = descuento, positivo = recargo.
+CREATE TABLE cargo_ajustes (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  cargo_id    INT          NOT NULL,
+  monto       DECIMAL(8,2) NOT NULL,
+  motivo      VARCHAR(255) NOT NULL,
+  usuario_id  INT          NOT NULL,
+  creado_en   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_ajuste_cargo   FOREIGN KEY (cargo_id)   REFERENCES cargos(id),
+  CONSTRAINT fk_ajuste_usuario FOREIGN KEY (usuario_id) REFERENCES usuarios(id),
+  CONSTRAINT chk_ajuste_monto  CHECK (monto <> 0)
+);
+
+-- 5.3 APLICACIONES: cuánto de cada abono cubrió cada cargo.
+--     Saldo a favor de un cliente = sus abonos - lo aplicado (no se guarda).
+CREATE TABLE pago_aplicaciones (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  pago_id     INT          NOT NULL,
+  cargo_id    INT          NOT NULL,
+  monto       DECIMAL(8,2) NOT NULL,
+  creado_en   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_aplicacion_pago  FOREIGN KEY (pago_id)  REFERENCES pagos(id),
+  CONSTRAINT fk_aplicacion_cargo FOREIGN KEY (cargo_id) REFERENCES cargos(id),
+  CONSTRAINT uk_aplicacion       UNIQUE (pago_id, cargo_id),
+  CONSTRAINT chk_aplicacion_monto CHECK (monto > 0),
+  INDEX idx_aplicaciones_cargo (cargo_id)
+);
 
 -- ---------------------------------------------------------------------
 -- 6. COLAS (MikroTik): estado DESEADO (lo que dice la web) y estado REPORTADO

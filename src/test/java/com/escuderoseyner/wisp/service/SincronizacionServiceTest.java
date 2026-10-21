@@ -12,7 +12,7 @@ import com.escuderoseyner.wisp.model.Red;
 import com.escuderoseyner.wisp.repository.AccionColaRepository;
 import com.escuderoseyner.wisp.repository.ClienteRepository;
 import com.escuderoseyner.wisp.repository.ColaRepository;
-import com.escuderoseyner.wisp.repository.PagoRepository;
+import com.escuderoseyner.wisp.repository.CargoRepository;
 import com.escuderoseyner.wisp.repository.RedRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -25,6 +25,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -54,7 +55,7 @@ class SincronizacionServiceTest {
     private RedRepository redRepository;
 
     @Mock
-    private PagoRepository pagoRepository;
+    private CargoRepository cargoRepository;
 
     @InjectMocks
     private SincronizacionService servicio;
@@ -335,8 +336,11 @@ class SincronizacionServiceTest {
         red.setAvisoActivo(true);
         clienteParaAviso(1, "C-01", EstadoCliente.ACTIVO);
         Cliente pagado = clienteParaAviso(2, "C-02", EstadoCliente.ACTIVO);
-        when(pagoRepository.findClienteYPeriodoDeRed(1))
-                .thenReturn(List.<Object[]>of(new Object[]{pagado.getId(), LocalDate.now().withDayOfMonth(1)}));
+        // [id, cliente, periodo, monto, ajustes, abonado]: C-01 debe su mes, C-02 ya lo cubrió
+        LocalDate mes = LocalDate.now().withDayOfMonth(1);
+        when(cargoRepository.findSaldosDeRed(1)).thenReturn(List.<Object[]>of(
+                new Object[]{1, 1, mes, new BigDecimal("50.00"), BigDecimal.ZERO, new BigDecimal("20.00")},
+                new Object[]{2, pagado.getId(), mes, new BigDecimal("50.00"), BigDecimal.ZERO, new BigDecimal("50.00")}));
 
         servicio.recalcularRed(red, MotivoAccion.CAMBIO, null);
 
@@ -349,6 +353,13 @@ class SincronizacionServiceTest {
     @Test
     @DisplayName("Aviso: nunca con la red desactivada, \"No mostrar aviso\", \"Entendido\" vigente ni IP .1 a .10")
     void sinAviso() {
+        // Los cinco deben su mes: [id, cliente, periodo, monto, ajustes, abonado]
+        LocalDate mes = LocalDate.now().withDayOfMonth(1);
+        List<Object[]> deben = new ArrayList<>();
+        for (int id = 1; id <= 5; id++) {
+            deben.add(new Object[]{id, id, mes, new BigDecimal("50.00"), BigDecimal.ZERO, BigDecimal.ZERO});
+        }
+        when(cargoRepository.findSaldosDeRed(1)).thenReturn(deben);
         clienteParaAviso(1, "C-01", EstadoCliente.ACTIVO);
         servicio.recalcularRed(red, MotivoAccion.CAMBIO, null);
         assertThat(colaDe("C-01").getAviso()).isFalse(); // red desactivada

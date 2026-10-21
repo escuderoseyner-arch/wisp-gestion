@@ -4,10 +4,12 @@ import com.escuderoseyner.wisp.model.Cliente;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
-import java.util.Set;
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -27,26 +29,47 @@ class AvisoWifiTest {
     @Test
     @DisplayName("Sin aviso antes del día de pago; suave desde ese día; vencido después de la tolerancia")
     void etapas() {
-        Set<YearMonth> pagados = Set.of(YearMonth.of(2026, 8), YearMonth.of(2026, 9));
+        // Agosto y setiembre pagados: solo octubre tiene algo pendiente
+        Map<YearMonth, BigDecimal> pendientes = Map.of(YearMonth.of(2026, 10), new BigDecimal("79.00"));
         Cliente c = cliente();
 
-        assertThat(AvisoWifi.etapa(c, pagados, TOLERANCIA, LocalDate.of(2026, 10, 9))).isEqualTo(AvisoWifi.Etapa.NINGUNA);
-        assertThat(AvisoWifi.etapa(c, pagados, TOLERANCIA, LocalDate.of(2026, 10, 10))).isEqualTo(AvisoWifi.Etapa.SUAVE);
-        assertThat(AvisoWifi.etapa(c, pagados, TOLERANCIA, LocalDate.of(2026, 10, 13))).isEqualTo(AvisoWifi.Etapa.SUAVE);
-        assertThat(AvisoWifi.etapa(c, pagados, TOLERANCIA, LocalDate.of(2026, 10, 14))).isEqualTo(AvisoWifi.Etapa.VENCIDO);
+        assertThat(AvisoWifi.etapa(c, pendientes, TOLERANCIA, LocalDate.of(2026, 10, 9))).isEqualTo(AvisoWifi.Etapa.NINGUNA);
+        assertThat(AvisoWifi.etapa(c, pendientes, TOLERANCIA, LocalDate.of(2026, 10, 10))).isEqualTo(AvisoWifi.Etapa.SUAVE);
+        assertThat(AvisoWifi.etapa(c, pendientes, TOLERANCIA, LocalDate.of(2026, 10, 13))).isEqualTo(AvisoWifi.Etapa.SUAVE);
+        assertThat(AvisoWifi.etapa(c, pendientes, TOLERANCIA, LocalDate.of(2026, 10, 14))).isEqualTo(AvisoWifi.Etapa.VENCIDO);
     }
 
     @Test
-    @DisplayName("Meses en aviso: todos los impagos cuyo día de pago ya llegó; al pagar, sale")
+    @DisplayName("Meses en aviso: los que tienen algo pendiente y ya llegó su día de pago; el monto es lo pendiente real")
     void meses() {
         Cliente c = cliente();
         LocalDate hoy = LocalDate.of(2026, 10, 12);
+        // Agosto con un abono parcial (le faltan 30), setiembre y octubre completos por pagar, noviembre aún no llega
+        Map<YearMonth, BigDecimal> pendientes = Map.of(
+                YearMonth.of(2026, 8), new BigDecimal("30.00"),
+                YearMonth.of(2026, 9), new BigDecimal("79.00"),
+                YearMonth.of(2026, 10), new BigDecimal("79.00"),
+                YearMonth.of(2026, 11), new BigDecimal("79.00"));
 
-        assertThat(AvisoWifi.mesesEnAviso(c, Set.of(), hoy))
-                .containsExactly(YearMonth.of(2026, 8), YearMonth.of(2026, 9), YearMonth.of(2026, 10));
-        assertThat(AvisoWifi.etapa(c, Set.of(), TOLERANCIA, hoy)).isEqualTo(AvisoWifi.Etapa.VENCIDO);
-        Set<YearMonth> todos = Set.of(YearMonth.of(2026, 8), YearMonth.of(2026, 9), YearMonth.of(2026, 10));
-        assertThat(AvisoWifi.mesesEnAviso(c, todos, hoy)).isEmpty();
+        List<YearMonth> meses = AvisoWifi.mesesEnAviso(c, pendientes, hoy);
+        assertThat(meses).containsExactly(YearMonth.of(2026, 8), YearMonth.of(2026, 9), YearMonth.of(2026, 10));
+        assertThat(AvisoWifi.montoEnAviso(pendientes, meses)).isEqualByComparingTo("188.00");
+        assertThat(AvisoWifi.etapa(c, pendientes, TOLERANCIA, hoy)).isEqualTo(AvisoWifi.Etapa.VENCIDO);
+        assertThat(AvisoWifi.mesesEnAviso(c, Map.of(), hoy)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("Las filas de cargos se agrupan por cliente y solo quedan los meses con algo pendiente")
+    void agruparPendientes() {
+        LocalDate octubre = LocalDate.of(2026, 10, 1);
+        // [id, cliente, periodo, monto, ajustes, abonado]
+        var pendientes = AvisoWifi.agruparPendientes(List.<Object[]>of(
+                new Object[]{1, 7, octubre, new BigDecimal("79.00"), BigDecimal.ZERO, new BigDecimal("21.00")},
+                new Object[]{2, 8, octubre, new BigDecimal("79.00"), BigDecimal.ZERO, new BigDecimal("79.00")},
+                new Object[]{3, 9, octubre, new BigDecimal("79.00"), new BigDecimal("-79.00"), BigDecimal.ZERO}));
+
+        assertThat(pendientes.get(7)).containsEntry(YearMonth.of(2026, 10), new BigDecimal("58.00"));
+        assertThat(pendientes).doesNotContainKeys(8, 9); // pagado y exonerado con un ajuste
     }
 
     @Test

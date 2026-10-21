@@ -24,7 +24,6 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -33,7 +32,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-// Caja de una red: sube con cada pago de sus clientes, baja con el pago mensual de Starlink y con retiros.
+// Caja de una red: sube con cada abono de sus clientes (por el monto exacto),
+// baja con el pago mensual de Starlink y con retiros.
 // El saldo nunca se guarda: siempre es la suma de los movimientos.
 @Service
 public class CajaService {
@@ -43,7 +43,6 @@ public class CajaService {
 
     // Solo para los descuentos nuevos: los que ya existen conservan su texto
     private static final String DESCRIPCION_DESCUENTO = "Pago mensual de Starlink";
-    private static final DateTimeFormatter MES_CORTO = DateTimeFormatter.ofPattern("MM/yyyy");
 
     private final CajaRepository cajaRepository;
     private final CajaMovimientoRepository movimientoRepository;
@@ -224,7 +223,7 @@ public class CajaService {
             ingreso.setTipo(TipoMovimientoCaja.INGRESO_PAGO);
             ingreso.setMonto(pago.getMonto());
             ingreso.setFecha(pago.getFechaPago());
-            ingreso.setDescripcion(descripcionPago(cliente, pago));
+            ingreso.setDescripcion(descripcionPago(cliente));
             ingreso.setPagoId(pago.getId());
             ingreso.setUsuario(pago.getRegistradoPor());
             movimientoRepository.save(ingreso);
@@ -325,9 +324,9 @@ public class CajaService {
         return saldo;
     }
 
-    private static String descripcionPago(Cliente cliente, Pago pago) {
-        String texto = "Pago " + cliente.getCodigo() + " - " + cliente.getNombres()
-                + " (" + pago.getPeriodo().format(MES_CORTO) + ")";
+    // Los ingresos de antes de los abonos (script 011) conservan su texto "Pago ... (10/2026)"
+    private static String descripcionPago(Cliente cliente) {
+        String texto = "Abono " + cliente.getCodigo() + " - " + cliente.getNombres();
         return texto.length() > 255 ? texto.substring(0, 255) : texto;
     }
 

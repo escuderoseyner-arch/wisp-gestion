@@ -10,9 +10,9 @@ import java.util.List;
 public record PanelResponse(
         String moneda,
         String periodo,              // mes actual, "2026-10"
-        BigDecimal esperado,         // precio del plan de los clientes vigentes que deben pagar este mes
-        BigDecimal cobrado,          // pagos registrados para este mes
-        BigDecimal pendiente,        // lo que falta cobrar de este mes
+        BigDecimal esperado,         // suma de los cargos de este mes
+        BigDecimal cobrado,          // abonos recibidos este mes (como en la Caja)
+        BigDecimal pendiente,        // lo que falta pagar de los cargos de este mes
         int clientesActivos,
         int clientesSuspendidos,
         List<Atrasado> atrasados,          // del más atrasado al menos
@@ -32,8 +32,8 @@ public record PanelResponse(
             String nombres,
             String zona,
             String celular,
-            List<String> periodos,   // meses VENCIDOS, del más antiguo al más reciente
-            BigDecimal deuda,
+            List<String> periodos,   // meses VENCIDOS con algo pendiente, del más antiguo al más reciente
+            BigDecimal deuda,        // lo que falta pagar de esos meses
             long diasAtraso          // días desde el vencimiento del mes más antiguo
     ) {
     }
@@ -47,7 +47,7 @@ public record PanelResponse(
             String periodo,
             LocalDate vence,
             long diasRestantes,      // 0 = vence hoy
-            BigDecimal monto
+            BigDecimal monto         // lo que falta pagar de ese mes
     ) {
     }
 
@@ -56,7 +56,6 @@ public record PanelResponse(
             Integer clienteId,
             String codigo,
             String nombres,
-            String periodo,
             BigDecimal monto,
             LocalDate fechaPago,
             MetodoPago metodo

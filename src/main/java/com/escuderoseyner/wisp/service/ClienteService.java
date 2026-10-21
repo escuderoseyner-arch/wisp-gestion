@@ -62,16 +62,19 @@ public class ClienteService {
     private final PlanService planService;
     private final RedRepository redRepository;
     private final SincronizacionService sincronizacionService;
+    private final CargoService cargoService;
     private final AlcanceRedes alcanceRedes;
 
     public ClienteService(ClienteRepository clienteRepository, UsuarioRepository usuarioRepository,
                           PlanService planService, RedRepository redRepository,
-                          SincronizacionService sincronizacionService, AlcanceRedes alcanceRedes) {
+                          SincronizacionService sincronizacionService, CargoService cargoService,
+                          AlcanceRedes alcanceRedes) {
         this.clienteRepository = clienteRepository;
         this.usuarioRepository = usuarioRepository;
         this.planService = planService;
         this.redRepository = redRepository;
         this.sincronizacionService = sincronizacionService;
+        this.cargoService = cargoService;
         this.alcanceRedes = alcanceRedes;
     }
 
@@ -151,6 +154,7 @@ public class ClienteService {
         validarYAplicar(cliente, request.codigo(), request, null, null, null, new ArrayList<>());
         cliente.setSinAviso(Boolean.TRUE.equals(request.sinAviso()));
         clienteRepository.save(cliente);
+        cargoService.sincronizar(cliente); // sus cargos desde su fecha de inicio
         actualizarColas(cliente);
         return aDetalle(cliente, Optional.empty());
     }
@@ -163,6 +167,7 @@ public class ClienteService {
         validarYAplicar(cliente, request.codigo(), request, id, cliente.getPlan(), cliente.getCodigo(),
                 new ArrayList<>());
         cliente.setSinAviso(Boolean.TRUE.equals(request.sinAviso()));
+        cargoService.sincronizar(cliente); // si cambió su fecha de inicio (el cambio de plan rige el mes que viene)
         actualizarColas(cliente);
 
         // El usuario de acceso NO cambia con el celular: se cambia aparte ("Cambiar usuario")
@@ -198,6 +203,7 @@ public class ClienteService {
     public ClienteDetalleResponse retirar(Integer id) {
         Cliente cliente = buscarVigente(id);
         marcarRetirado(cliente);
+        cargoService.sincronizar(cliente);
         actualizarColas(cliente);
         return aDetalle(cliente);
     }
@@ -217,6 +223,8 @@ public class ClienteService {
         // al nuevo. Sin esto, el UNIQUE de codigo_vigente rechazaría el INSERT.
         clienteRepository.saveAndFlush(anterior);
         clienteRepository.save(nuevo);
+        cargoService.sincronizar(anterior);
+        cargoService.sincronizar(nuevo);
         // La cola (mismo nombre) pasa a la persona nueva; si cambió de red, la anterior se deshabilita
         actualizarColas(nuevo);
         actualizarColas(anterior);

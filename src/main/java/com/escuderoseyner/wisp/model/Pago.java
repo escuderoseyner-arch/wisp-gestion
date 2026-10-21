@@ -18,13 +18,13 @@ public class Pago {
     @GeneratedValue(strategy = GenerationType.IDENTITY) // AUTO_INCREMENT de MySQL
     private Integer id;
 
-    // Un cliente tiene muchos pagos (uno por mes)
+    // Un pago es un ABONO: solo un monto. A qué meses se aplicó está en PagoAplicacion.
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "cliente_id", nullable = false)
     private Cliente cliente;
 
-    // Primer día del mes que se paga (ej: 2026-10-01 = octubre)
-    @Column(nullable = false)
+    // Solo los pagos de antes de los abonos (script 011): el mes que pagaban. En los abonos nuevos es null.
+    @Column
     private LocalDate periodo;
 
     // BigDecimal para dinero: double tiene errores de redondeo

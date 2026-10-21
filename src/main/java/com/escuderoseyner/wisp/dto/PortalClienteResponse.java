@@ -17,7 +17,8 @@ public record PortalClienteResponse(
         String moneda,
         MesPorPagar proximoVencimiento,   // el próximo mes que aún no vence, o null
         List<MesPorPagar> mesesQueDebe,   // meses VENCIDOS, del más antiguo al más reciente
-        BigDecimal deuda,
+        BigDecimal deuda,                 // lo que falta pagar de esos meses
+        BigDecimal saldoAFavor,
         List<PagoDelPortal> historial,    // el más reciente primero
         DatosParaPagar datosParaPagar,
         Soporte soporte
@@ -26,10 +27,12 @@ public record PortalClienteResponse(
     public record PlanDelPortal(String nombre, Integer bajadaMbps, Integer subidaMbps, BigDecimal precio) {
     }
 
+    // monto = lo que falta pagar de ese mes
     public record MesPorPagar(String periodo, LocalDate vence, BigDecimal monto) {
     }
 
-    public record PagoDelPortal(String periodo, BigDecimal monto, LocalDate fechaPago, MetodoPago metodo) {
+    // periodos: los meses que cubrió ese abono
+    public record PagoDelPortal(List<String> periodos, BigDecimal monto, LocalDate fechaPago, MetodoPago metodo) {
     }
 
     public record DatosParaPagar(String yapeNumero, String yapeTitular, String cuentaBancaria) {

@@ -2,21 +2,21 @@ package com.escuderoseyner.wisp.service;
 
 import com.escuderoseyner.wisp.model.Cliente;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
+import java.util.stream.Collectors;
 
 // Reglas del aviso de pago por Wi-Fi. Sin base de datos ni Spring: recibe todo lo que necesita,
 // así se puede probar sola (ver AvisoWifiTest).
 //
-//  - Aviso SUAVE: tiene un mes impago y ya llegó su día de pago.
+//  - Aviso SUAVE: tiene un mes con algo pendiente y ya llegó su día de pago.
 //  - Aviso VENCIDO: además, ese mes ya pasó el día de pago + los días de tolerancia.
 //  - "Entendido" lo saca del aviso hasta mañana a las 8:00.
 //  - Las IP terminadas en .1 a .10 (MikroTik e infraestructura) nunca reciben aviso.
@@ -50,24 +50,27 @@ public final class AvisoWifi {
         }
     }
 
-    // Meses impagos cuyo día de pago ya llegó, del más antiguo al más reciente
-    public static List<YearMonth> mesesEnAviso(Cliente cliente, Set<YearMonth> pagados, LocalDate hoy) {
-        List<YearMonth> meses = new ArrayList<>();
-        if (cliente.getFechaInicio() == null || cliente.getDiaPago() == null) {
-            return meses;
+    // Meses con algo pendiente cuyo día de pago ya llegó, del más antiguo al más reciente.
+    // pendientes: lo que falta pagar de cada mes con cargo (ver agruparPendientes).
+    public static List<YearMonth> mesesEnAviso(Cliente cliente, Map<YearMonth, BigDecimal> pendientes, LocalDate hoy) {
+        if (cliente.getDiaPago() == null) {
+            return new ArrayList<>();
         }
-        YearMonth actual = YearMonth.from(hoy);
-        for (YearMonth m = YearMonth.from(cliente.getFechaInicio()); !m.isAfter(actual); m = m.plusMonths(1)) {
-            if (!pagados.contains(m) && CalculadoraEstadoMes.aplica(cliente, m)
-                    && !hoy.isBefore(m.atDay(cliente.getDiaPago()))) {
-                meses.add(m);
-            }
-        }
-        return meses;
+        return pendientes.entrySet().stream()
+                .filter(e -> e.getValue().signum() > 0)
+                .map(Map.Entry::getKey)
+                .filter(m -> !hoy.isBefore(m.atDay(cliente.getDiaPago())))
+                .sorted()
+                .collect(Collectors.toCollection(ArrayList::new));
     }
 
-    public static Etapa etapa(Cliente cliente, Set<YearMonth> pagados, int diasTolerancia, LocalDate hoy) {
-        List<YearMonth> meses = mesesEnAviso(cliente, pagados, hoy);
+    // Lo que falta pagar de esos meses (el {monto} del aviso)
+    public static BigDecimal montoEnAviso(Map<YearMonth, BigDecimal> pendientes, List<YearMonth> meses) {
+        return meses.stream().map(m -> pendientes.getOrDefault(m, BigDecimal.ZERO)).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    public static Etapa etapa(Cliente cliente, Map<YearMonth, BigDecimal> pendientes, int diasTolerancia, LocalDate hoy) {
+        List<YearMonth> meses = mesesEnAviso(cliente, pendientes, hoy);
         if (meses.isEmpty()) {
             return Etapa.NINGUNA;
         }
@@ -81,13 +84,16 @@ public final class AvisoWifi {
         return cliente.getAvisoPospuestoHasta() != null && ahora.isBefore(cliente.getAvisoPospuestoHasta());
     }
 
-    // Filas [id del cliente, periodo] de PagoRepository -> meses pagados de cada cliente
-    public static Map<Integer, Set<YearMonth>> agruparPagados(List<Object[]> filas) {
-        Map<Integer, Set<YearMonth>> pagados = new HashMap<>();
+    // Filas "saldos" de CargoRepository -> lo pendiente de cada mes de cada cliente (solo meses con algo pendiente)
+    public static Map<Integer, Map<YearMonth, BigDecimal>> agruparPendientes(List<Object[]> filas) {
+        Map<Integer, Map<YearMonth, BigDecimal>> pendientes = new HashMap<>();
         for (Object[] fila : filas) {
-            pagados.computeIfAbsent((Integer) fila[0], id -> new HashSet<>()).add(YearMonth.from((LocalDate) fila[1]));
+            SaldoCargo s = SaldoCargo.de(fila);
+            if (!s.pagado()) {
+                pendientes.computeIfAbsent(s.clienteId(), id -> new HashMap<>()).put(s.periodo(), s.pendiente());
+            }
         }
-        return pagados;
+        return pendientes;
     }
 
     // Mañana a las 8:00 (si lo toca a las 23:50, no vuelve a medianoche)

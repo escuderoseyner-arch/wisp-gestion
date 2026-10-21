@@ -162,6 +162,14 @@ class SeguridadRutasTest {
                         .content("{\"monto\": 10.00, \"descripcion\": \"Compra de cable\"}"))
                 .andExpect(status().isCreated());
 
+        // Simula y registra abonos, pero los ajustes o descuentos de un mes son solo del ADMIN
+        mockMvc.perform(post("/api/admin/pagos/simular").header("Authorization", operador)
+                        .contentType("application/json").content("{\"clienteId\": 2, \"monto\": 50.00}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/admin/pagos/cargos/9/ajustes").header("Authorization", operador)
+                        .contentType("application/json").content("{\"monto\": -10.00, \"motivo\": \"Sin servicio\"}"))
+                .andExpect(status().isForbidden());
+        verify(pagoService, never()).ajustar(any(), any(), any());
         mockMvc.perform(delete("/api/admin/pagos/5").header("Authorization", operador)).andExpect(status().isForbidden());
         mockMvc.perform(delete("/api/admin/cajas/1/retiros/7").header("Authorization", operador)).andExpect(status().isForbidden());
         mockMvc.perform(put("/api/admin/cajas/1/descuento").header("Authorization", operador)
@@ -195,7 +203,7 @@ class SeguridadRutasTest {
                 .andExpect(status().isForbidden());
         mockMvc.perform(post("/api/admin/pagos").header("Authorization", operador)
                         .contentType("application/json")
-                        .content("{\"clienteId\": 20, \"periodos\": [\"2026-10\"], \"monto\": 40.00,"
+                        .content("{\"clienteId\": 20, \"monto\": 40.00,"
                                 + " \"fechaPago\": \"2026-10-05\", \"metodo\": \"EFECTIVO\"}"))
                 .andExpect(status().isForbidden());
 

@@ -2,8 +2,6 @@ package com.escuderoseyner.wisp.dto;
 
 import com.escuderoseyner.wisp.model.MetodoPago;
 import jakarta.validation.constraints.Digits;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PastOrPresent;
 import jakarta.validation.constraints.Positive;
@@ -11,16 +9,11 @@ import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.List;
 
-// Un registro puede cubrir varios meses: se guarda una fila de pago por cada mes, con el mismo monto
+// Un abono: solo el monto entregado. El servidor decide a qué meses se aplica.
 public record RegistrarPagoRequest(
         @NotNull(message = "Falta el cliente")
         Integer clienteId,
-
-        @NotEmpty(message = "Elige al menos un mes")
-        @Size(max = 12, message = "Se pueden registrar hasta 12 meses a la vez")
-        List<@NotBlank(message = "Hay un mes vacío") String> periodos,   // ["2026-09", "2026-10"]
 
         @NotNull(message = "El monto es obligatorio")
         @Positive(message = "El monto debe ser mayor que 0")

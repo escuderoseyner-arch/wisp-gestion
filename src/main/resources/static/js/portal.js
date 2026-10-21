@@ -42,6 +42,8 @@
       $('deuda-meses').textContent = (r.mesesQueDebe.length === 1 ? '1 mes vencido: ' : r.mesesQueDebe.length + ' meses vencidos: ')
         + Formato.mesesEnTexto(r.mesesQueDebe.map((m) => m.periodo)) + '.';
     }
+    $('saldo-favor').hidden = !(Number(r.saldoAFavor) > 0);
+    $('saldo-favor').textContent = 'Tienes ' + dinero(r.saldoAFavor) + ' a favor: se descuenta solo de tus próximos meses.';
     $('proximo').hidden = !r.proximoVencimiento;
     if (r.proximoVencimiento) {
       const p = r.proximoVencimiento;
@@ -78,7 +80,7 @@
       const texto = document.createElement('div');
       texto.className = 'fila-texto';
       const mes = document.createElement('strong');
-      mes.textContent = Formato.nombreMes(pago.periodo);
+      mes.textContent = pago.periodos.length > 0 ? Formato.mesesEnTexto(pago.periodos) : 'Saldo a favor';
       const detalle = document.createElement('small');
       detalle.textContent = 'Pagado el ' + Formato.fecha(pago.fechaPago) + ' · ' + METODOS[pago.metodo];
       texto.append(mes, detalle);
