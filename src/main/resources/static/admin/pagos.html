@@ -55,6 +55,15 @@
       </div>
     </div>
 
+    <form id="exportar" class="exportar" novalidate>
+      <div class="campo">
+        <label for="excel-anio">Año</label>
+        <select id="excel-anio"></select>
+      </div>
+      <button type="submit" id="descargar-excel" class="boton boton-secundario"><span data-icono="descargar"></span>Descargar Excel</button>
+      <p class="campo-ayuda">Resumen del año por cliente y, en otra hoja, el detalle del mes elegido arriba. Respeta la red elegida.</p>
+    </form>
+
     <div id="exito" class="aviso aviso-info" role="status" hidden></div>
     <div id="error" class="aviso aviso-error" role="alert" hidden></div>
 

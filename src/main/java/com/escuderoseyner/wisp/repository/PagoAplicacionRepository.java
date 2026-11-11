@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -25,6 +26,17 @@ public interface PagoAplicacionRepository extends JpaRepository<PagoAplicacion, 
             ORDER BY p.fechaPago DESC, p.id DESC
             """)
     List<PagoAplicacion> findDeCargoMasNuevaPrimero(Integer cargoId);
+
+    // Las de los cargos de un mes, con su abono (Excel: último abono de cada cliente en ese mes)
+    @Query("""
+            SELECT a FROM PagoAplicacion a JOIN FETCH a.pago JOIN FETCH a.cargo
+            WHERE a.cargo.periodo = :periodo
+            """)
+    List<PagoAplicacion> findDelPeriodo(LocalDate periodo);
+
+    // [id del cliente, suma de lo aplicado a sus meses]
+    @Query("SELECT a.pago.cliente.id, SUM(a.monto) FROM PagoAplicacion a GROUP BY a.pago.cliente.id")
+    List<Object[]> findTotalAplicadoPorCliente();
 
     Optional<PagoAplicacion> findByPagoIdAndCargoId(Integer pagoId, Integer cargoId);
 

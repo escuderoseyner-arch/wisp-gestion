@@ -24,6 +24,7 @@ import com.escuderoseyner.wisp.service.MikrotikService;
 import com.escuderoseyner.wisp.service.TokenRedInvalidoException;
 import com.escuderoseyner.wisp.service.CuentaClienteService;
 import com.escuderoseyner.wisp.service.PagoService;
+import com.escuderoseyner.wisp.service.ReportePagosService;
 import com.escuderoseyner.wisp.service.PlanService;
 import com.escuderoseyner.wisp.service.PortalClienteService;
 import com.escuderoseyner.wisp.service.RedService;
@@ -53,6 +54,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 // Prueba las reglas de acceso con tokens JWT REALES (firmados con JwtService y validados por
@@ -92,6 +94,9 @@ class SeguridadRutasTest {
 
     @MockitoBean
     private PlanService planService;
+
+    @MockitoBean
+    private ReportePagosService reportePagosService;
 
     @MockitoBean
     private PortalClienteService portalClienteService;
@@ -151,6 +156,27 @@ class SeguridadRutasTest {
                 "/api/admin/cajas/1/movimientos"}) {
             mockMvc.perform(get(ruta).header("Authorization", operador)).andExpect(status().isOk());
         }
+    }
+
+    @Test
+    @DisplayName("Excel de pagos: el OPERADOR lo descarga de sus redes; de otra red, 403; un CLIENTE nunca")
+    void excelDePagos() throws Exception {
+        String operador = tokenOperador();
+        when(reportePagosService.generar(eq(2026), any(), eq(null)))
+                .thenReturn(new ReportePagosService.ArchivoExcel("pagos_shiaunto_2026.xlsx", new byte[]{1, 2}));
+        when(reportePagosService.generar(any(), any(), eq(2))).thenThrow(new AccesoDenegadoException());
+
+        mockMvc.perform(get("/api/admin/pagos/excel?anio=2026&mes=2026-10").header("Authorization", operador))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type",
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .andExpect(header().string("Content-Disposition",
+                        org.hamcrest.Matchers.containsString("pagos_shiaunto_2026.xlsx")));
+        mockMvc.perform(get("/api/admin/pagos/excel?anio=2026&redId=2").header("Authorization", operador))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/admin/pagos/excel?anio=2026").header("Authorization", token("C-01", Rol.CLIENTE, false)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/admin/pagos/excel?anio=2026")).andExpect(status().isUnauthorized());
     }
 
     @Test

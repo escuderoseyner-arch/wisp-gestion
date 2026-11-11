@@ -23,6 +23,13 @@
   $('filtro-estado').addEventListener('change', dibujarLista);
   $('filtros').addEventListener('submit', (e) => e.preventDefault());
 
+  // Excel: el año que se elija (por defecto el del mes que se ve) y el mes de arriba para la hoja 2
+  const selectAnio = $('excel-anio');
+  const anioActual = new Date().getFullYear();
+  for (let anio = anioActual; anio >= anioActual - 5; anio--) selectAnio.append(new Option(String(anio), anio));
+  selectAnio.value = String(Number(inputMes.value.slice(0, 4)) || anioActual);
+  $('exportar').addEventListener('submit', descargarExcel);
+
   // Primero el selector de red (recuerda la última elegida); los totales respetan la red elegida
   SelectorRed.iniciar($('selector-red'), cargar).finally(cargar);
 
@@ -123,6 +130,25 @@
 
     item.append(cabecera, nombre, plan, detalle, acciones);
     return item;
+  }
+
+  async function descargarExcel(evento) {
+    evento.preventDefault();
+    Sesion.ocultar(cajaExito);
+    Sesion.ocultar(cajaError);
+    const boton = $('descargar-excel');
+    boton.disabled = true;
+    try {
+      const anio = selectAnio.value;
+      const mes = inputMes.value || Pagos.mesActual();
+      await Sesion.descargar(
+        SelectorRed.enUrl(Pagos.URL_PAGOS + '/excel?anio=' + encodeURIComponent(anio) + '&mes=' + encodeURIComponent(mes)),
+        'pagos_' + anio + '.xlsx');
+    } catch (error) {
+      Sesion.mostrarError(cajaError, error);
+    } finally {
+      boton.disabled = false;
+    }
   }
 
   async function registrarPago(fila, boton) {

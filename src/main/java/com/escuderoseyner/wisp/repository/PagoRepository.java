@@ -36,6 +36,10 @@ public interface PagoRepository extends JpaRepository<Pago, Integer> {
             """)
     List<Pago> findRecibidosEntre(LocalDate desde, LocalDate hasta);
 
+    // [id del cliente, suma de sus abonos] (saldo a favor = esto - lo aplicado)
+    @Query("SELECT p.cliente.id, SUM(p.monto) FROM Pago p GROUP BY p.cliente.id")
+    List<Object[]> findTotalAbonadoPorCliente();
+
     // [id del pago, nombre del admin que lo registró] (para el historial de la caja)
     @Query("SELECT p.id, u.nombreMostrar FROM Pago p JOIN p.registradoPor u WHERE p.id IN :ids")
     List<Object[]> findNombreRegistradorDe(Collection<Integer> ids);

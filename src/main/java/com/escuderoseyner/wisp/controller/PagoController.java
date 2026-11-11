@@ -7,8 +7,14 @@ import com.escuderoseyner.wisp.dto.ResumenMesResponse;
 import com.escuderoseyner.wisp.dto.SimulacionPagoResponse;
 import com.escuderoseyner.wisp.dto.SimularPagoRequest;
 import com.escuderoseyner.wisp.service.PagoService;
+import com.escuderoseyner.wisp.service.ReportePagosService;
 import jakarta.validation.Valid;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -21,14 +27,21 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.nio.charset.StandardCharsets;
+
 @RestController
 @RequestMapping("/api/admin/pagos") // el OPERADOR solo ve, simula y registra abonos (ver SecurityConfig)
 public class PagoController {
 
-    private final PagoService pagoService;
+    private static final MediaType XLSX =
+            MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
 
-    public PagoController(PagoService pagoService) {
+    private final PagoService pagoService;
+    private final ReportePagosService reportePagosService;
+
+    public PagoController(PagoService pagoService, ReportePagosService reportePagosService) {
         this.pagoService = pagoService;
+        this.reportePagosService = reportePagosService;
     }
 
     // GET /api/admin/pagos/mes?periodo=2026-10&redId=1  (sin periodo: el mes actual; sin redId: todas sus redes)
@@ -36,6 +49,20 @@ public class PagoController {
     public ResumenMesResponse resumenDelMes(@RequestParam(required = false) String periodo,
                                             @RequestParam(required = false) Integer redId) {
         return pagoService.resumenDelMes(periodo, redId);
+    }
+
+    // GET /api/admin/pagos/excel?anio=2026&mes=2026-10&redId=1  -> pagos_<red>_2026.xlsx (solo lectura)
+    @GetMapping("/excel")
+    public ResponseEntity<byte[]> excel(@RequestParam(required = false) Integer anio,
+                                        @RequestParam(required = false) String mes,
+                                        @RequestParam(required = false) Integer redId) {
+        ReportePagosService.ArchivoExcel archivo = reportePagosService.generar(anio, mes, redId);
+        return ResponseEntity.ok()
+                .contentType(XLSX)
+                .cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                        .filename(archivo.nombre(), StandardCharsets.UTF_8).build().toString())
+                .body(archivo.contenido());
     }
 
     @GetMapping("/cliente/{clienteId}")

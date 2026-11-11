@@ -24,6 +24,10 @@ public interface CargoRepository extends JpaRepository<Cargo, Integer> {
     @Query(SALDOS + " WHERE c.periodo = :periodo")
     List<Object[]> findSaldosDelPeriodo(LocalDate periodo);
 
+    // Los de un rango de meses (Excel de pagos de un año)
+    @Query(SALDOS + " WHERE c.periodo BETWEEN :desde AND :hasta")
+    List<Object[]> findSaldosEntre(LocalDate desde, LocalDate hasta);
+
     // Todos (panel): son pocos clientes por pocos meses
     @Query(SALDOS)
     List<Object[]> findSaldos();

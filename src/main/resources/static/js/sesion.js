@@ -161,6 +161,53 @@ const Sesion = (() => {
     return datos;
   }
 
+  // Descarga un archivo de la API con el token (un <a href> no puede mandar el encabezado Authorization).
+  // Usa el nombre que manda el servidor en Content-Disposition.
+  async function descargar(url, nombrePorDefecto) {
+    const sesion = obtener();
+    const headers = {};
+    if (sesion) headers.Authorization = 'Bearer ' + sesion.token;
+
+    let respuesta;
+    try {
+      respuesta = await fetch(url, { headers });
+    } catch {
+      throw new Error('No se pudo conectar con el servidor. Revisa tu conexión a internet.');
+    }
+    if (respuesta.status === 401 && sesion) {
+      irAlLogin('cerrada');
+      throw new Error('Tu sesión se cerró. Vuelve a ingresar.');
+    }
+    if (!respuesta.ok) {
+      const datos = await respuesta.json().catch(() => null);
+      throw new Error((datos && datos.mensaje) || 'Ocurrió un error inesperado (código ' + respuesta.status + ').');
+    }
+
+    const archivo = await respuesta.blob();
+    const enlace = document.createElement('a');
+    enlace.href = URL.createObjectURL(archivo);
+    enlace.download = nombreDe(respuesta.headers.get('Content-Disposition')) || nombrePorDefecto;
+    document.body.appendChild(enlace);
+    enlace.click();
+    enlace.remove();
+    setTimeout(() => URL.revokeObjectURL(enlace.href), 10000);
+  }
+
+  // filename*=UTF-8''pagos_shiaunto_2026.xlsx  o  filename="pagos_shiaunto_2026.xlsx"
+  function nombreDe(cabecera) {
+    if (!cabecera) return null;
+    const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(cabecera);
+    if (utf8) {
+      try {
+        return decodeURIComponent(utf8[1]);
+      } catch {
+        // nombre mal codificado: se usa el simple
+      }
+    }
+    const simple = /filename="?([^";]+)"?/i.exec(cabecera);
+    return simple ? simple[1] : null;
+  }
+
   // ---------- Interfaz ----------
 
   // Siempre textContent (nunca innerHTML): así un texto con <script> no se ejecuta
@@ -235,6 +282,7 @@ const Sesion = (() => {
     irAlInicio,
     cerrar,
     api,
+    descargar,
     mostrarMensaje,
     mostrarError,
     ocultar,

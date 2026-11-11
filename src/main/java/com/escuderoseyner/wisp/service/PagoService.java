@@ -272,7 +272,7 @@ public class PagoService {
     // ---------- Utilidades ----------
 
     // Estado de un mes con cargo: PAGADO si lo abonado lo cubre; si no, PENDIENTE o VENCIDO según la fecha
-    private static EstadoMes estadoDe(Cliente cliente, SaldoCargo cargo, int tolerancia, LocalDate hoy) {
+    static EstadoMes estadoDe(Cliente cliente, SaldoCargo cargo, int tolerancia, LocalDate hoy) {
         if (cargo.pagado()) {
             return EstadoMes.PAGADO;
         }

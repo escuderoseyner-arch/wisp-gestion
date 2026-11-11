@@ -1738,3 +1738,22 @@ body.con-nav-admin {
 .boton-generar {
   margin: -6px 0 18px;
 }
+
+/* Pagos: año + "Descargar Excel" */
+.exportar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 12px;
+  margin: 0 0 16px;
+}
+
+.exportar .campo {
+  margin-bottom: 0;
+  min-width: 120px;
+}
+
+.exportar .campo-ayuda {
+  flex-basis: 100%;
+  margin: 0;
+}

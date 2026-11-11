@@ -36,6 +36,13 @@ public interface ClienteRepository extends JpaRepository<Cliente, Integer> {
             """)
     List<Cliente> findConCargoEn(LocalDate inicioMes);
 
+    // Clientes con algún cargo entre dos meses, con su plan y su red (Excel de pagos de un año)
+    @Query("""
+            SELECT c FROM Cliente c JOIN FETCH c.plan LEFT JOIN FETCH c.red
+            WHERE c.id IN (SELECT g.cliente.id FROM Cargo g WHERE g.periodo BETWEEN :desde AND :hasta)
+            """)
+    List<Cliente> findConCargoEntre(LocalDate desde, LocalDate hasta);
+
     // Zonas ya usadas, para el filtro y para sugerirlas al escribir
     @Query("SELECT DISTINCT c.zona FROM Cliente c WHERE c.zona IS NOT NULL ORDER BY c.zona")
     List<String> findZonas();
