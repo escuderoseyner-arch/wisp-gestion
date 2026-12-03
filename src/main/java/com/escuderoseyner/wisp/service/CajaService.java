@@ -32,6 +32,7 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 // Caja de una red: sube con cada abono de sus clientes (por el monto exacto),
 // baja con el pago mensual de Starlink y con retiros.
@@ -230,6 +231,29 @@ public class CajaService {
             ingreso.setUsuario(pago.getRegistradoPor());
             movimientoRepository.save(ingreso);
         });
+    }
+
+    // Starlink de la red (script 015): la caja descuenta lo que diga la red.
+    // Con monto > 0 crea la caja si no existe (así aparece en el selector de Caja). Con monto 0 solo deja
+    // de descontar: el saldo y el historial se conservan. El día de inicio se fija solo al crear la caja.
+    @Transactional
+    public void sincronizarStarlink(Red red) {
+        Optional<Caja> existente = cajaRepository.findByRedId(red.getId());
+        if (red.getStarlinkMonto() == null || red.getStarlinkMonto().signum() == 0) {
+            existente.ifPresent(caja -> caja.setDescuentoActivo(false));
+            return;
+        }
+        Caja caja = existente.orElseGet(() -> {
+            Caja nueva = new Caja();
+            nueva.setRed(red);
+            nueva.setDescuentoDesde(red.getStarlinkProximoPago().withDayOfMonth(1));
+            return nueva;
+        });
+        caja.setDescuentoMonto(red.getStarlinkMonto());
+        caja.setDescuentoDia(red.getStarlinkDiaPago());
+        caja.setDescuentoActivo(true);
+        Caja guardada = cajaRepository.save(caja);
+        aplicarDescuentosPendientes(guardada.getId());
     }
 
     @Transactional

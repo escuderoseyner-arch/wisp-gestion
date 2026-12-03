@@ -18,6 +18,8 @@ import com.escuderoseyner.wisp.security.TokenRed;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
@@ -40,16 +42,18 @@ public class RedService {
     private final SincronizacionService sincronizacionService;
     private final ScriptRouterOsService scriptRouterOsService;
     private final AlcanceRedes alcanceRedes;
+    private final CajaService cajaService;
 
     public RedService(RedRepository redRepository, ClienteRepository clienteRepository, TokenRed tokenRed,
                       SincronizacionService sincronizacionService, ScriptRouterOsService scriptRouterOsService,
-                      AlcanceRedes alcanceRedes) {
+                      AlcanceRedes alcanceRedes, CajaService cajaService) {
         this.redRepository = redRepository;
         this.clienteRepository = clienteRepository;
         this.tokenRed = tokenRed;
         this.sincronizacionService = sincronizacionService;
         this.scriptRouterOsService = scriptRouterOsService;
         this.alcanceRedes = alcanceRedes;
+        this.cajaService = cajaService;
     }
 
     // Redes que puede ver el usuario actual (para el selector "Todas las redes / ..."): el ADMIN todas,
@@ -95,7 +99,15 @@ public class RedService {
     @Transactional
     public RedResponse editar(Integer id, RedRequest request) {
         Red red = buscar(id);
-        validarYAplicar(red, request, id, new ArrayList<>());
+        BigDecimal starlink = request.starlinkMonto() == null ? BigDecimal.ZERO : request.starlinkMonto();
+        List<String> problemas = new ArrayList<>(
+                problemasStarlink(starlink, request.starlinkDiaPago(), request.starlinkProximoPago()));
+        validarYAplicar(red, request, id, problemas);
+        red.setStarlinkMonto(starlink);
+        red.setStarlinkDiaPago(request.starlinkDiaPago());
+        red.setStarlinkProximoPago(request.starlinkProximoPago());
+        // La caja de la red descuenta lo que diga la red, y aparece en el selector de Caja
+        cajaService.sincronizarStarlink(red);
         // Si cambió la cola padre, cambia el parent de todas sus colas
         sincronizacionService.recalcularRed(red, MotivoAccion.CAMBIO, null);
         return aResponse(red);
@@ -276,6 +288,25 @@ public class RedService {
         return new RedResponse(red.getId(), red.getNombre(), red.getPrefijoCodigo(), red.getColaPadre(),
                 separarProtegidas(red.getColasProtegidas()), red.getIntervaloSegundos(), red.getModo(),
                 red.getInstalacionPendiente(), red.getAvisoActivo(), red.getUltimaConexion(), red.getUltimoReporte(), red.getUltimaIp(),
-                clienteRepository.countByRedIdAndEstadoNot(red.getId(), EstadoCliente.RETIRADO));
+                clienteRepository.countByRedIdAndEstadoNot(red.getId(), EstadoCliente.RETIRADO),
+                red.getStarlinkMonto(), red.getStarlinkDiaPago(), red.getStarlinkProximoPago());
+    }
+
+    // Starlink (script 015): si la red paga Starlink, hacen falta el día de pago y la fecha del próximo pago
+    public static List<String> problemasStarlink(BigDecimal monto, Integer diaPago, LocalDate proximoPago) {
+        List<String> problemas = new ArrayList<>();
+        if (monto == null || monto.signum() == 0) {
+            return problemas;
+        }
+        if (monto.signum() < 0) {
+            problemas.add("El pago de Starlink no puede ser negativo.");
+        }
+        if (diaPago == null || diaPago < 1 || diaPago > 28) {
+            problemas.add("El día de pago del Starlink debe estar entre 1 y 28.");
+        }
+        if (proximoPago == null) {
+            problemas.add("Indica la fecha del próximo pago del Starlink.");
+        }
+        return problemas;
     }
 }

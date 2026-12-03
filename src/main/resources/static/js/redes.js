@@ -280,6 +280,11 @@
     form.colasProtegidas.value = red ? red.colasProtegidas.join(', ') : '';
     form.intervaloSegundos.value = red ? red.intervaloSegundos : 60;
     form.modo.value = red ? red.modo : 'SOLO_LECTURA';
+    // Starlink (script 015): solo al editar
+    $('bloque-starlink').hidden = !red;
+    form.starlinkMonto.value = red ? red.starlinkMonto : '';
+    form.starlinkDiaPago.value = red && red.starlinkDiaPago ? red.starlinkDiaPago : '';
+    form.starlinkProximoPago.value = red && red.starlinkProximoPago ? red.starlinkProximoPago : '';
     form.token.value = '';
     form.querySelector('input[name="origenToken"][value="generar"]').checked = true;
     $('campo-token-propio').hidden = true;
@@ -318,6 +323,11 @@
       intervaloSegundos: Number(form.intervaloSegundos.value),
       modo: form.modo.value,
     };
+    if (editando) {
+      red.starlinkMonto = form.starlinkMonto.value === '' ? 0 : Number(form.starlinkMonto.value);
+      red.starlinkDiaPago = form.starlinkDiaPago.value === '' ? null : Number(form.starlinkDiaPago.value);
+      red.starlinkProximoPago = form.starlinkProximoPago.value || null;
+    }
     if (!editando && origenToken() === 'propio') {
       red.token = form.token.value.trim();
     }
@@ -331,6 +341,12 @@
     if (!red.colaPadre) problemas.push('La cola padre es obligatoria.');
     if (!Number.isInteger(red.intervaloSegundos) || red.intervaloSegundos < 30 || red.intervaloSegundos > 3600) {
       problemas.push('El intervalo de consulta debe estar entre 30 y 3600 segundos.');
+    }
+    if (editando && red.starlinkMonto > 0) {
+      if (!Number.isInteger(red.starlinkDiaPago) || red.starlinkDiaPago < 1 || red.starlinkDiaPago > 28) {
+        problemas.push('El día de pago del Starlink debe estar entre 1 y 28.');
+      }
+      if (!red.starlinkProximoPago) problemas.push('Indica la fecha del próximo pago del Starlink.');
     }
     if (red.token !== undefined && !FORMATO_TOKEN.test(red.token)) {
       problemas.push('La clave debe tener entre 20 y 128 caracteres: letras, números y . _ ~ + / = -');

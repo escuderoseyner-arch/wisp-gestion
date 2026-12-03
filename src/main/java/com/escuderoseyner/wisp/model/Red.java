@@ -6,6 +6,8 @@ import lombok.Setter;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 // Un MikroTik que consulta a la web (modelo "pull": la web nunca se conecta al router).
@@ -54,6 +56,18 @@ public class Red {
     // (y de los suspendidos) a la página /aviso de la web
     @Column(name = "aviso_activo", nullable = false)
     private Boolean avisoActivo = false;
+
+    // Pago mensual del Starlink de la red (script 015). 0 = la red no tiene Starlink.
+    // Si es > 0, la caja de la red descuenta este monto cada mes en el día de pago.
+    @Column(name = "starlink_monto", nullable = false, precision = 8, scale = 2)
+    private BigDecimal starlinkMonto = BigDecimal.ZERO;
+
+    @JdbcTypeCode(SqlTypes.TINYINT)
+    @Column(name = "starlink_dia_pago")
+    private Integer starlinkDiaPago;
+
+    @Column(name = "starlink_proximo_pago")
+    private LocalDate starlinkProximoPago;
 
     @Column(name = "ultima_conexion")
     private LocalDateTime ultimaConexion;

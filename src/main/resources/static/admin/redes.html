@@ -98,6 +98,26 @@
         <p id="ayuda-modo" class="campo-ayuda">Solo lectura: el MikroTik solo informa, la web no le envía cambios.
           Control: la web también le envía los cambios de las colas de los clientes.</p>
 
+        <!-- Solo al editar: el pago mensual del Starlink (script 015) -->
+        <fieldset id="bloque-starlink" class="campo" hidden>
+          <legend class="etiqueta-suave">Starlink de esta red</legend>
+          <p class="campo-ayuda">Si la red paga Starlink, su caja descuenta este monto cada mes. Déjalo en 0 si la red no tiene Starlink.</p>
+          <div class="fila-campos">
+            <div class="campo">
+              <label for="starlink-monto">Pago mensual</label>
+              <input id="starlink-monto" name="starlinkMonto" type="number" inputmode="decimal" min="0" step="0.01">
+            </div>
+            <div class="campo">
+              <label for="starlink-dia">Día de pago (1 a 28)</label>
+              <input id="starlink-dia" name="starlinkDiaPago" type="number" inputmode="numeric" min="1" max="28" step="1">
+            </div>
+          </div>
+          <div class="campo">
+            <label for="starlink-proximo">Próximo pago</label>
+            <input id="starlink-proximo" name="starlinkProximoPago" type="date">
+          </div>
+        </fieldset>
+
         <!-- Solo al crear -->
         <fieldset id="grupo-token" class="campo">
           <legend>Token del MikroTik</legend>

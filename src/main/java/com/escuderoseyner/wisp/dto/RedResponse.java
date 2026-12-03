@@ -2,6 +2,8 @@ package com.escuderoseyner.wisp.dto;
 
 import com.escuderoseyner.wisp.model.ModoRed;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -19,6 +21,9 @@ public record RedResponse(
         LocalDateTime ultimaConexion,
         LocalDateTime ultimoReporte,
         String ultimaIp,
-        long clientes          // clientes vigentes (ACTIVO o SUSPENDIDO) en esta red
+        long clientes,         // clientes vigentes (ACTIVO o SUSPENDIDO) en esta red
+        BigDecimal starlinkMonto,       // 0 = sin Starlink (script 015)
+        Integer starlinkDiaPago,
+        LocalDate starlinkProximoPago
 ) {
 }

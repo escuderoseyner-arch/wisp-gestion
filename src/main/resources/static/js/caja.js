@@ -30,9 +30,6 @@
   $('boton-retiro').addEventListener('click', abrirRetiro);
   $('boton-cancelar-retiro').addEventListener('click', cerrarRetiro);
   $('form-retiro').addEventListener('submit', guardarRetiro);
-  $('form-descuento').addEventListener('submit', guardarDescuento);
-  $('boton-editar-starlink').addEventListener('click', () => mostrarStarlink($('panel-starlink').hidden));
-  $('boton-cancelar-starlink').addEventListener('click', () => mostrarStarlink(false));
   $('mes-anterior').addEventListener('click', () => moverMes(-1));
   $('mes-siguiente').addEventListener('click', () => moverMes(1));
   inputMes.addEventListener('change', () => { if (inputMes.value) cargarHistorial(); });
@@ -74,7 +71,6 @@
     Sesion.ocultar(cajaExito);
     Sesion.ocultar(cajaError);
     cerrarRetiro();
-    mostrarStarlink(false);
     await Promise.all([cargarDetalle(), cargarHistorial()]);
   }
 
@@ -104,22 +100,6 @@
       ? 'Starlink: ' + Formato.dinero(m, d.monto) + ' el día ' + d.dia
         + (d.proximaFecha ? ' · próximo: ' + Formato.fecha(d.proximaFecha) : '')
       : 'Starlink: pausado (no se descuenta)';
-  }
-
-  // ---------- Pago mensual de Starlink ----------
-
-  // Despliega u oculta el formulario. Al abrirlo muestra los valores guardados.
-  function mostrarStarlink(visible) {
-    if (visible && caja) {
-      const d = caja.descuento;
-      $('descuento-monto').value = Number(d.monto).toFixed(2);
-      $('descuento-dia').value = d.dia;
-      $('descuento-activo').checked = d.activo;
-      Sesion.ocultar($('error-descuento'));
-    }
-    $('panel-starlink').hidden = !visible;
-    $('boton-editar-starlink').setAttribute('aria-expanded', String(visible));
-    if (visible) $('descuento-monto').focus();
   }
 
   // ---------- Historial ----------
@@ -267,44 +247,6 @@
       await Promise.all([cargarDetalle(), cargarHistorial()]);
     } catch (error) {
       Sesion.mostrarError(cajaError, error);
-    }
-  }
-
-  // ---------- Descuento mensual ----------
-
-  async function guardarDescuento(evento) {
-    evento.preventDefault();
-    const errorDescuento = $('error-descuento');
-    Sesion.ocultar(errorDescuento);
-    Sesion.ocultar(cajaExito);
-
-    const monto = $('descuento-monto').value.trim();
-    const dia = Number($('descuento-dia').value);
-    const activo = $('descuento-activo').checked;
-    const problemas = [];
-    if (monto === '' || Number(monto) < 0) problemas.push('El monto no puede estar vacío ni ser negativo.');
-    if (activo && Number(monto) === 0) problemas.push('Para activar el descuento, el monto debe ser mayor que 0.');
-    if (!Number.isInteger(dia) || dia < 1 || dia > 28) problemas.push('El día debe estar entre 1 y 28.');
-    if (problemas.length > 0) {
-      Sesion.mostrarMensaje(errorDescuento, 'Revisa los datos del descuento.', problemas);
-      return;
-    }
-
-    const boton = $('boton-guardar-descuento');
-    boton.disabled = true;
-    try {
-      const detalle = await Sesion.api(URL_CAJAS + '/' + cajaId + '/descuento', {
-        method: 'PUT',
-        body: { monto, dia, activo },
-      });
-      dibujarDetalle(detalle);
-      mostrarStarlink(false);
-      Sesion.mostrarMensaje(cajaExito, 'Pago mensual de Starlink guardado.');
-      await cargarHistorial(); // por si se aplicó un descuento al cambiar el día
-    } catch (error) {
-      Sesion.mostrarError(errorDescuento, error);
-    } finally {
-      boton.disabled = false;
     }
   }
 

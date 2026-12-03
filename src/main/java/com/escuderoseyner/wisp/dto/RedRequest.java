@@ -1,12 +1,17 @@
 package com.escuderoseyner.wisp.dto;
 
 import com.escuderoseyner.wisp.model.ModoRed;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
 
 // Editar una red. El token no se cambia aquí: tiene su propio endpoint.
 public record RedRequest(
@@ -31,6 +36,17 @@ public record RedRequest(
         Integer intervaloSegundos,
 
         @NotNull(message = "El modo es obligatorio")
-        ModoRed modo
+        ModoRed modo,
+
+        // Pago mensual del Starlink (script 015). null o 0 = la red no tiene Starlink.
+        @DecimalMin(value = "0", message = "El pago de Starlink no puede ser negativo")
+        @Digits(integer = 6, fraction = 2, message = "El pago de Starlink tiene demasiados dígitos")
+        BigDecimal starlinkMonto,
+
+        @Min(value = 1, message = "El día de pago del Starlink debe estar entre 1 y 28")
+        @Max(value = 28, message = "El día de pago del Starlink debe estar entre 1 y 28")
+        Integer starlinkDiaPago,
+
+        LocalDate starlinkProximoPago
 ) implements DatosRed {
 }
