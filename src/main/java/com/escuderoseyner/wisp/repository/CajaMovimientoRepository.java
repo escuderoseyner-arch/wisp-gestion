@@ -49,6 +49,8 @@ public interface CajaMovimientoRepository extends JpaRepository<CajaMovimiento, 
 
     boolean existsByCajaIdAndTipoAndPeriodo(Integer cajaId, TipoMovimientoCaja tipo, LocalDate periodo);
 
+    Optional<CajaMovimiento> findFirstByCajaIdAndTipoAndPeriodo(Integer cajaId, TipoMovimientoCaja tipo, LocalDate periodo);
+
     Optional<CajaMovimiento> findByIdAndCajaId(Integer id, Integer cajaId);
 
     @Modifying

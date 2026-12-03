@@ -30,6 +30,9 @@
   $('boton-retiro').addEventListener('click', abrirRetiro);
   $('boton-cancelar-retiro').addEventListener('click', cerrarRetiro);
   $('form-retiro').addEventListener('submit', guardarRetiro);
+  $('boton-registrar-starlink').addEventListener('click', abrirRenovacion);
+  $('boton-cancelar-renovacion').addEventListener('click', cerrarRenovacion);
+  $('form-renovacion').addEventListener('submit', guardarRenovacion);
   $('mes-anterior').addEventListener('click', () => moverMes(-1));
   $('mes-siguiente').addEventListener('click', () => moverMes(1));
   inputMes.addEventListener('change', () => { if (inputMes.value) cargarHistorial(); });
@@ -71,6 +74,7 @@
     Sesion.ocultar(cajaExito);
     Sesion.ocultar(cajaError);
     cerrarRetiro();
+    cerrarRenovacion();
     await Promise.all([cargarDetalle(), cargarHistorial()]);
   }
 
@@ -247,6 +251,106 @@
       await Promise.all([cargarDetalle(), cargarHistorial()]);
     } catch (error) {
       Sesion.mostrarError(cajaError, error);
+    }
+  }
+
+  // ---------- Pago del Starlink (script 016) ----------
+
+  // Pagos de Starlink de la red de esta caja
+  function urlRenovaciones() {
+    return '/api/admin/redes/' + caja.redId + '/starlink/renovaciones';
+  }
+
+  function abrirRenovacion() {
+    Sesion.ocultar($('error-renovacion'));
+    $('form-renovacion').reset();
+    $('renovacion-periodo').value = Formato.mesActual();
+    $('renovacion-fecha').value = Formato.hoy();
+    $('renovacion-monto').value = caja.descuento.monto ? Number(caja.descuento.monto).toFixed(2) : '';
+    $('panel-renovacion').hidden = false;
+    cargarRenovaciones();
+    $('renovacion-monto').focus();
+  }
+
+  function cerrarRenovacion() {
+    $('panel-renovacion').hidden = true;
+    $('form-renovacion').reset();
+    Sesion.ocultar($('error-renovacion'));
+  }
+
+  async function cargarRenovaciones() {
+    try {
+      const filas = await Sesion.api(urlRenovaciones());
+      $('renovaciones-vacio').hidden = filas.length > 0;
+      $('lista-renovaciones').replaceChildren(...filas.map((r) => {
+        const item = document.createElement('li');
+        item.className = 'fila';
+        const titulo = document.createElement('strong');
+        titulo.textContent = Formato.nombreMes(r.periodo) + ' · ' + Formato.dinero(caja.moneda, Number(r.monto));
+        const detalle = document.createElement('small');
+        detalle.textContent = 'Pagado el ' + Formato.fecha(r.fecha) + (r.registradoPor ? ' · ' + r.registradoPor : '');
+        const boton = document.createElement('button');
+        boton.type = 'button';
+        boton.className = 'boton boton-peligro boton-compacto';
+        boton.textContent = 'Eliminar';
+        boton.addEventListener('click', () => eliminarRenovacion(r, boton));
+        item.append(titulo, detalle, boton);
+        return item;
+      }));
+    } catch (error) {
+      Sesion.mostrarError($('error-renovacion'), error);
+    }
+  }
+
+  async function guardarRenovacion(evento) {
+    evento.preventDefault();
+    const errorRenovacion = $('error-renovacion');
+    Sesion.ocultar(errorRenovacion);
+    Sesion.ocultar(cajaExito);
+
+    const periodo = $('renovacion-periodo').value;
+    const fecha = $('renovacion-fecha').value;
+    const monto = $('renovacion-monto').value.trim();
+    const problemas = [];
+    if (!periodo) problemas.push('Indica el mes que cubre el pago.');
+    if (!fecha) problemas.push('Indica la fecha en que pagaste.');
+    else if (fecha > Formato.hoy()) problemas.push('La fecha del pago no puede ser futura.');
+    if (monto === '' || Number(monto) <= 0) problemas.push('El monto debe ser mayor que 0.');
+    if (problemas.length > 0) {
+      Sesion.mostrarMensaje(errorRenovacion, 'Revisa los datos del pago.', problemas);
+      return;
+    }
+
+    const boton = $('boton-guardar-renovacion');
+    boton.disabled = true;
+    try {
+      await Sesion.api(urlRenovaciones(), { method: 'POST', body: { periodo, fecha, monto } });
+      cerrarRenovacion();
+      Sesion.mostrarMensaje(cajaExito, 'Pago de Starlink registrado como gasto de ' + caja.redNombre + '.');
+      await Promise.all([cargarDetalle(), cargarHistorial()]);
+    } catch (error) {
+      Sesion.mostrarError(errorRenovacion, error);
+    } finally {
+      boton.disabled = false;
+    }
+  }
+
+  async function eliminarRenovacion(renovacion, boton) {
+    const confirmado = await confirmar({
+      titulo: '¿Eliminar el pago de ' + Formato.nombreMes(renovacion.periodo) + '?',
+      texto: 'Se quitará el gasto de la caja. Si el descuento automático de Starlink está activo, ese mes volverá a descontarse.',
+      boton: 'Sí, eliminar',
+      peligro: true,
+    });
+    if (!confirmado) return;
+    boton.disabled = true;
+    try {
+      await Sesion.api(urlRenovaciones() + '/' + renovacion.id, { method: 'DELETE' });
+      Sesion.mostrarMensaje(cajaExito, 'Pago de Starlink eliminado.');
+      await Promise.all([cargarDetalle(), cargarHistorial(), cargarRenovaciones()]);
+    } catch (error) {
+      Sesion.mostrarError(cajaError, error);
+      boton.disabled = false;
     }
   }
 

@@ -9,6 +9,7 @@
     { ruta: '/admin/clientes.html', texto: 'Clientes', icono: 'clientes', operador: true },
     { ruta: '/admin/pagos.html', texto: 'Pagos', icono: 'pagos', operador: true },
     { ruta: '/admin/caja.html', texto: 'Caja', icono: 'dinero', operador: true },
+    { ruta: '/admin/estadisticas.html', texto: 'Estadísticas', icono: 'calendario' },
     { ruta: '/admin/planes.html', texto: 'Planes', icono: 'planes' },
     { ruta: '/admin/redes.html', texto: 'Redes', icono: 'router' },
     { ruta: '/admin/administradores.html', texto: 'Admins', icono: 'escudo' },

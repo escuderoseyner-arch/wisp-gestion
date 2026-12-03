@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>Estadísticas</title>
+  <link rel="icon" href="data:,">
+  <script src="/js/tema.js"></script>
+  <link rel="stylesheet" href="/css/estilos.css">
+  <script src="/js/sesion.js" defer></script>
+  <script src="/js/iconos.js" defer></script>
+  <script src="/js/nav-admin.js" defer></script>
+  <script src="/js/formato.js" defer></script>
+  <script src="/js/selector-red.js" defer></script>
+  <script src="/js/estadisticas.js" defer></script>
+</head>
+<!-- data-rol: estadisticas.js solo deja entrar al ADMIN -->
+<body data-rol="ADMIN">
+  <header class="barra">
+    <div class="barra-marca">
+      <img data-logo alt="" hidden>
+      <span class="barra-nombre" data-empresa>Gestión WISP</span>
+    </div>
+    <button type="button" id="cerrar-sesion" class="boton boton-secundario boton-compacto" aria-label="Cerrar sesión"><span data-icono="salir"></span>Salir</button>
+  </header>
+
+  <main class="contenido">
+    <div id="exito" class="aviso aviso-info" role="status" hidden></div>
+    <div id="error" class="aviso aviso-error" role="alert" hidden></div>
+
+    <div class="encabezado-seccion">
+      <div>
+        <h1 class="saludo">Estadísticas</h1>
+        <p id="titulo-mes" class="saludo-sub" aria-live="polite"></p>
+      </div>
+    </div>
+
+    <div class="filtros">
+      <div class="campo">
+        <label for="mes">Mes</label>
+        <input id="mes" type="month">
+      </div>
+      <div id="selector-red" class="fila-selector-red" hidden></div>
+    </div>
+
+    <p id="cargando" class="saludo-sub">Cargando estadísticas…</p>
+
+    <section class="panel" aria-labelledby="titulo-cobranza" id="bloque-cobranza" hidden>
+      <h2 id="titulo-cobranza" class="panel-titulo">Cobranza del mes</h2>
+      <dl class="datos">
+        <div><dt>Esperado</dt><dd id="esperado"></dd></div>
+        <div><dt>Recaudado</dt><dd id="cobrado"></dd></div>
+        <div><dt>Pendiente</dt><dd id="pendiente"></dd></div>
+        <div><dt>Porcentaje de cobranza</dt><dd id="porcentaje"></dd></div>
+      </dl>
+      <p class="campo-ayuda">Recaudado son los abonos recibidos en el mes, aunque sean de meses anteriores.</p>
+    </section>
+
+    <section class="panel" aria-labelledby="titulo-clientes" id="bloque-clientes" hidden>
+      <h2 id="titulo-clientes" class="panel-titulo">Clientes</h2>
+      <dl class="datos">
+        <div><dt>Al día</dt><dd id="al-dia"></dd></div>
+        <div><dt>Atrasados</dt><dd id="atrasados"></dd></div>
+        <div><dt>Cliente con más deuda</dt><dd id="mayor-deuda"></dd></div>
+      </dl>
+      <p class="campo-ayuda">Atrasado: tiene un mes vencido sin pagar, hasta el mes elegido.</p>
+    </section>
+
+    <section class="panel" aria-labelledby="titulo-redes" id="bloque-redes" hidden>
+      <h2 id="titulo-redes" class="panel-titulo">Por red</h2>
+      <ul id="lista-redes" class="lista-filas" aria-label="Estadísticas por red"></ul>
+    </section>
+  </main>
+</body>
+</html>

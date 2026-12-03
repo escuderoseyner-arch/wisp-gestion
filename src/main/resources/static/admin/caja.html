@@ -72,8 +72,39 @@
       <!-- Pago mensual de Starlink: una línea; el formulario se despliega con "Editar" -->
       <div class="linea-starlink">
         <p id="starlink-resumen" class="linea-starlink-texto"></p>
+        <button type="button" id="boton-registrar-starlink" class="boton boton-primario boton-compacto" data-solo-admin><span data-icono="mas"></span>Registrar pago</button>
         <a href="/admin/redes.html" class="boton boton-secundario boton-compacto" data-solo-admin><span data-icono="editar"></span>Editar en Redes</a>
       </div>
+
+      <!-- Pago del Starlink: se guarda como gasto y reemplaza el descuento automático de ese mes -->
+      <section id="panel-renovacion" class="panel" hidden aria-labelledby="titulo-renovacion" data-solo-admin>
+        <h2 id="titulo-renovacion" class="panel-titulo">Pago del Starlink</h2>
+        <p class="campo-ayuda">Registra lo que pagaste a Starlink. Se descuenta de la caja y reemplaza el descuento automático de ese mes.</p>
+        <div id="error-renovacion" class="aviso aviso-error" role="alert" hidden></div>
+        <form id="form-renovacion" novalidate>
+          <div class="fila-campos">
+            <div class="campo">
+              <label for="renovacion-periodo">Mes que cubre</label>
+              <input id="renovacion-periodo" name="periodo" type="month" required>
+            </div>
+            <div class="campo">
+              <label for="renovacion-fecha">Fecha de pago</label>
+              <input id="renovacion-fecha" name="fecha" type="date" required>
+            </div>
+            <div class="campo">
+              <label for="renovacion-monto">Monto</label>
+              <input id="renovacion-monto" name="monto" type="number" inputmode="decimal" min="0.01" step="0.01" required>
+            </div>
+          </div>
+          <div class="acciones">
+            <button type="submit" id="boton-guardar-renovacion" class="boton boton-primario">Guardar pago</button>
+            <button type="button" id="boton-cancelar-renovacion" class="boton boton-secundario">Cancelar</button>
+          </div>
+        </form>
+        <h3 class="etiqueta-suave">Pagos registrados</h3>
+        <p id="renovaciones-vacio" class="vacio" hidden>Todavía no hay pagos registrados.</p>
+        <ul id="lista-renovaciones" class="lista-filas" aria-label="Pagos de Starlink registrados"></ul>
+      </section>
 
       <!-- Registrar retiro -->
       <section id="panel-retiro" class="panel" hidden aria-labelledby="titulo-retiro">
