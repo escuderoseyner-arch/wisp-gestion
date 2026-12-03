@@ -109,6 +109,8 @@ public class ColaService {
                 ? AvisoWifi.agruparPendientes(cargoRepository.findSaldosDeRed(redId))
                 : Map.of();
         int tolerancia = configuracionService.diasTolerancia();
+        ConfiguracionService.Castigo configCastigo = configuracionService.castigo();
+        List<PanelRedResponse.ClienteCastigado> castigados = new ArrayList<>();
         for (Cola c : colaRepository.findByRedId(redId)) {
             Cliente cliente = c.getCliente();
             boolean vigente = esDuenoVigente(c);
@@ -121,6 +123,19 @@ public class ColaService {
                 continue;
             }
             colas++;
+            // Velocidad reducida por morosidad (recalcularRed ya anotó sus avisos al inicio de panel())
+            int castigo = CastigoMorosidad.castigoAplicado(cliente, configCastigo.horasGracia(), ahora);
+            if (castigo != CastigoMorosidad.SIN_CASTIGO) {
+                // Lo mismo que va al MikroTik: nunca más rápido que su plan
+                boolean nivel2 = castigo == CastigoMorosidad.NIVEL_2;
+                int bajada = Math.min(cliente.getPlan().getBajadaMbps(),
+                        nivel2 ? configCastigo.bajadaNivel2() : configCastigo.bajadaNivel1());
+                int subida = Math.min(cliente.getPlan().getSubidaMbps(),
+                        nivel2 ? configCastigo.subidaNivel2() : configCastigo.subidaNivel1());
+                String velocidad = bajada + "/" + subida + " Mbps";
+                castigados.add(new PanelRedResponse.ClienteCastigado(cliente.getId(), cliente.getCodigo(),
+                        cliente.getNombres(), castigo, velocidad));
+            }
             // En aviso hoy: los que el MikroTik desvía a la página, y los que tocaron "Entendido"
             boolean entendido = !c.getAviso() && AvisoWifi.pospuesto(cliente, ahora)
                     && cliente.getEstado() == EstadoCliente.ACTIVO && !cliente.getCorteManual()
@@ -152,7 +167,7 @@ public class ColaService {
                 diferencias,
                 accionColaRepository.contarPorRedYEstados(redId, SincronizacionService.POR_ENVIAR),
                 accionColaRepository.contarPorRedYEstados(redId, List.of(EstadoAccion.ERROR)),
-                enAviso);
+                enAviso, castigados);
     }
 
     // ---------- Utilidades ----------

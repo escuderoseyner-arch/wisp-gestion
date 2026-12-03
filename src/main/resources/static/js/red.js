@@ -104,6 +104,11 @@
       return fila(c.clienteId, c.codigo + ' · ' + c.nombres, detalle);
     }));
     $('vacio-aviso').hidden = p.enAviso.length > 0;
+
+    // Velocidad reducida por morosidad (script 014): se muestra aunque el aviso esté desactivado
+    $('lista-castigo').replaceChildren(...p.castigados.map((c) => fila(c.clienteId, c.codigo + ' · ' + c.nombres,
+      'Velocidad reducida nivel ' + c.nivel + ' · ' + c.velocidad)));
+    $('vacio-castigo').hidden = p.castigados.length > 0;
   }
 
   async function cambiarAviso() {

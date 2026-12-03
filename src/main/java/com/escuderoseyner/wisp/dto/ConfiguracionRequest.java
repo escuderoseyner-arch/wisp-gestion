@@ -56,6 +56,36 @@ public record ConfiguracionRequest(
 
         @NotBlank(message = "El texto de servicio suspendido es obligatorio")
         @Size(max = 500, message = "El texto de servicio suspendido no puede tener más de 500 caracteres")
-        String avisoTextoSuspendido
+        String avisoTextoSuspendido,
+
+        // Castigo por morosidad (Mbps). Nivel 1 = 1 mes vencido; nivel 2 = 2 meses o más
+        @NotBlank(message = "El texto del nivel 2 es obligatorio")
+        @Size(max = 500, message = "El texto del nivel 2 no puede tener más de 500 caracteres")
+        String avisoTextoNivel2,
+
+        @NotNull(message = "La bajada del castigo nivel 1 es obligatoria")
+        @Min(value = 1, message = "La velocidad de castigo debe estar entre 1 y 1000 Mbps")
+        @Max(value = 1000, message = "La velocidad de castigo debe estar entre 1 y 1000 Mbps")
+        Integer castigoNivel1BajadaMbps,
+
+        @NotNull(message = "La subida del castigo nivel 1 es obligatoria")
+        @Min(value = 1, message = "La velocidad de castigo debe estar entre 1 y 1000 Mbps")
+        @Max(value = 1000, message = "La velocidad de castigo debe estar entre 1 y 1000 Mbps")
+        Integer castigoNivel1SubidaMbps,
+
+        @NotNull(message = "La bajada del castigo nivel 2 es obligatoria")
+        @Min(value = 1, message = "La velocidad de castigo debe estar entre 1 y 1000 Mbps")
+        @Max(value = 1000, message = "La velocidad de castigo debe estar entre 1 y 1000 Mbps")
+        Integer castigoNivel2BajadaMbps,
+
+        @NotNull(message = "La subida del castigo nivel 2 es obligatoria")
+        @Min(value = 1, message = "La velocidad de castigo debe estar entre 1 y 1000 Mbps")
+        @Max(value = 1000, message = "La velocidad de castigo debe estar entre 1 y 1000 Mbps")
+        Integer castigoNivel2SubidaMbps,
+
+        @NotNull(message = "Las horas de gracia son obligatorias")
+        @Min(value = 1, message = "Las horas de gracia deben estar entre 1 y 168")
+        @Max(value = 168, message = "Las horas de gracia deben estar entre 1 y 168")
+        Integer castigoGraciaHoras
 ) {
 }

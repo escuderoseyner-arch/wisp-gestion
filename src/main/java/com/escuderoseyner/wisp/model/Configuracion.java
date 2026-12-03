@@ -67,6 +67,28 @@ public class Configuracion {
     @Column(name = "aviso_texto_suspendido", nullable = false, length = 500)
     private String avisoTextoSuspendido = TEXTO_SUSPENDIDO;
 
+    // Castigo por morosidad (script 014). Mensaje del nivel 1 = aviso_texto_vencido.
+    @Column(name = "aviso_texto_nivel2", nullable = false, length = 500)
+    private String avisoTextoNivel2 = TEXTO_NIVEL2;
+
+    @Column(name = "castigo_nivel1_bajada_mbps", nullable = false)
+    private Integer castigoNivel1BajadaMbps = 10;
+
+    @Column(name = "castigo_nivel1_subida_mbps", nullable = false)
+    private Integer castigoNivel1SubidaMbps = 5;
+
+    @Column(name = "castigo_nivel2_bajada_mbps", nullable = false)
+    private Integer castigoNivel2BajadaMbps = 5;
+
+    @Column(name = "castigo_nivel2_subida_mbps", nullable = false)
+    private Integer castigoNivel2SubidaMbps = 1;
+
+    @Column(name = "castigo_gracia_horas", nullable = false)
+    private Integer castigoGraciaHoras = 24;
+
+    public static final String TEXTO_NIVEL2 = "Hola {nombre}, llevas 2 meses sin pagar internet ({mes}). Debes {monto}. "
+            + "Tu velocidad está reducida. Paga y envíanos tu comprobante por WhatsApp para recuperarla.";
+
     // Los mismos valores por defecto que en 010_aviso_wifi.sql
     public static final String TEXTO_SUAVE = "Hola {nombre}, te recordamos con cariño que ya llegó tu fecha de pago "
             + "de internet ({mes}): {monto}. Si ya pagaste, envíanos tu comprobante. ¡Gracias por tu preferencia!";

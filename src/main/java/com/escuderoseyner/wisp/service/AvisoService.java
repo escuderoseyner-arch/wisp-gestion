@@ -70,9 +70,12 @@ public class AvisoService {
                 case VENCIDO -> AvisoResponse.Etapa.VENCIDO;
                 case NINGUNA -> AvisoResponse.Etapa.AL_DIA;
             };
+            // Vencido: mensaje del nivel 1 (1 mes) o del nivel 2 (2 meses o más). Script 014.
+            boolean nivel2 = CastigoMorosidad.nivel(cliente, pendientes, config.diasTolerancia(), ahora.toLocalDate())
+                    == CastigoMorosidad.NIVEL_2;
             texto = switch (etapa) {
                 case SUAVE -> config.avisoTextoSuave();
-                case VENCIDO -> config.avisoTextoVencido();
+                case VENCIDO -> nivel2 ? config.avisoTextoNivel2() : config.avisoTextoVencido();
                 default -> null;
             };
         }

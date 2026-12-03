@@ -59,6 +59,18 @@ public class ConfiguracionService {
                 .orElse("S/");
     }
 
+    // Velocidades de castigo por morosidad y horas de gracia (script 014)
+    @Transactional(readOnly = true)
+    public Castigo castigo() {
+        Configuracion c = buscarOCrear();
+        return new Castigo(c.getCastigoNivel1BajadaMbps(), c.getCastigoNivel1SubidaMbps(),
+                c.getCastigoNivel2BajadaMbps(), c.getCastigoNivel2SubidaMbps(), c.getCastigoGraciaHoras());
+    }
+
+    // Mbps de bajada y subida de cada nivel, y horas que pasan desde el aviso hasta el castigo
+    public record Castigo(int bajadaNivel1, int subidaNivel1, int bajadaNivel2, int subidaNivel2, int horasGracia) {
+    }
+
     // ---------- Edición por el ADMIN ----------
 
     @Transactional(readOnly = true)
@@ -98,6 +110,12 @@ public class ConfiguracionService {
         revisarVariables("El texto del aviso suave", avisoSuave, problemas);
         revisarVariables("El texto del aviso de pago vencido", avisoVencido, problemas);
         revisarVariables("El texto de servicio suspendido", avisoSuspendido, problemas);
+        String avisoNivel2 = request.avisoTextoNivel2().trim();
+        revisarVariables("El texto del nivel 2", avisoNivel2, problemas);
+        if (request.castigoNivel2BajadaMbps() > request.castigoNivel1BajadaMbps()
+                || request.castigoNivel2SubidaMbps() > request.castigoNivel1SubidaMbps()) {
+            problemas.add("El castigo del nivel 2 no puede ser más rápido que el del nivel 1.");
+        }
         if (!problemas.isEmpty()) {
             throw new ReglaNegocioException("Revisa la configuración.", problemas);
         }
@@ -116,6 +134,12 @@ public class ConfiguracionService {
         c.setAvisoTextoSuave(avisoSuave);
         c.setAvisoTextoVencido(avisoVencido);
         c.setAvisoTextoSuspendido(avisoSuspendido);
+        c.setAvisoTextoNivel2(avisoNivel2);
+        c.setCastigoNivel1BajadaMbps(request.castigoNivel1BajadaMbps());
+        c.setCastigoNivel1SubidaMbps(request.castigoNivel1SubidaMbps());
+        c.setCastigoNivel2BajadaMbps(request.castigoNivel2BajadaMbps());
+        c.setCastigoNivel2SubidaMbps(request.castigoNivel2SubidaMbps());
+        c.setCastigoGraciaHoras(request.castigoGraciaHoras());
         return aResponse(configuracionRepository.save(c));
     }
 
@@ -151,6 +175,8 @@ public class ConfiguracionService {
         return new ConfiguracionResponse(c.getNombreEmpresa(), c.getRuc(), c.getLogoUrl(), c.getWhatsappSoporte(),
                 c.getCodigoPais(), c.getYapeNumero(), c.getYapeTitular(), c.getCuentaBancaria(),
                 c.getDiasTolerancia(), c.getPlantillaRecordatorio(), c.getMoneda(),
-                c.getAvisoTextoSuave(), c.getAvisoTextoVencido(), c.getAvisoTextoSuspendido());
+                c.getAvisoTextoSuave(), c.getAvisoTextoVencido(), c.getAvisoTextoSuspendido(),
+                c.getAvisoTextoNivel2(), c.getCastigoNivel1BajadaMbps(), c.getCastigoNivel1SubidaMbps(),
+                c.getCastigoNivel2BajadaMbps(), c.getCastigoNivel2SubidaMbps(), c.getCastigoGraciaHoras());
     }
 }

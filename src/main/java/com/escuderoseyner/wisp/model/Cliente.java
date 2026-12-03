@@ -90,6 +90,13 @@ public class Cliente {
     @Column(name = "fecha_migracion")
     private LocalDate fechaMigracion;
 
+    // Castigo por morosidad (script 014): cuándo empezó cada nivel de aviso. null = no está en ese nivel.
+    @Column(name = "aviso_nivel1_desde")
+    private LocalDateTime avisoNivel1Desde;
+
+    @Column(name = "aviso_nivel2_desde")
+    private LocalDateTime avisoNivel2Desde;
+
     // STRING: guarda el texto "ACTIVO" y no un número (0, 1, 2)
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

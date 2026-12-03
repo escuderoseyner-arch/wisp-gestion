@@ -19,8 +19,13 @@ public record PanelRedResponse(
         List<ColaConDiferencias> diferencias,
         long accionesPendientes,
         long accionesConError,
-        List<ClienteEnAviso> enAviso     // hoy, si la red tiene el aviso activo
+        List<ClienteEnAviso> enAviso,    // hoy, si la red tiene el aviso activo
+        List<ClienteCastigado> castigados // con la velocidad reducida por morosidad (script 014)
 ) {
+
+    // nivel 1 o 2; velocidad: lo que va al MikroTik, ej: "10/5 Mbps" (bajada/subida)
+    public record ClienteCastigado(Integer clienteId, String codigo, String nombres, int nivel, String velocidad) {
+    }
 
     // entendidoHasta != null: tocó "Entendido" y no lo ve hasta esa hora.
     // enMikrotik: lo que informó el router (null = su script aún no informa wisp-aviso)

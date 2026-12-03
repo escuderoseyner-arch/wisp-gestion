@@ -47,6 +47,12 @@
     form.avisoTextoSuave.value = c.avisoTextoSuave || '';
     form.avisoTextoVencido.value = c.avisoTextoVencido || '';
     form.avisoTextoSuspendido.value = c.avisoTextoSuspendido || '';
+    form.avisoTextoNivel2.value = c.avisoTextoNivel2 || '';
+    form.castigoNivel1BajadaMbps.value = c.castigoNivel1BajadaMbps ?? '';
+    form.castigoNivel1SubidaMbps.value = c.castigoNivel1SubidaMbps ?? '';
+    form.castigoNivel2BajadaMbps.value = c.castigoNivel2BajadaMbps ?? '';
+    form.castigoNivel2SubidaMbps.value = c.castigoNivel2SubidaMbps ?? '';
+    form.castigoGraciaHoras.value = c.castigoGraciaHoras ?? '';
     actualizarVistaPrevia();
   }
 
@@ -60,6 +66,8 @@
   }
 
   const soloDigitos = (texto) => texto.replace(/\D/g, '');
+  // Campo numérico vacío -> null (la validación lo rechaza); si no, el número entero
+  const numeroOVacio = (texto) => (texto === '' ? null : Number(texto));
 
   async function guardar(evento) {
     evento.preventDefault();
@@ -81,6 +89,12 @@
       avisoTextoSuave: form.avisoTextoSuave.value.trim(),
       avisoTextoVencido: form.avisoTextoVencido.value.trim(),
       avisoTextoSuspendido: form.avisoTextoSuspendido.value.trim(),
+      avisoTextoNivel2: form.avisoTextoNivel2.value.trim(),
+      castigoNivel1BajadaMbps: numeroOVacio(form.castigoNivel1BajadaMbps.value),
+      castigoNivel1SubidaMbps: numeroOVacio(form.castigoNivel1SubidaMbps.value),
+      castigoNivel2BajadaMbps: numeroOVacio(form.castigoNivel2BajadaMbps.value),
+      castigoNivel2SubidaMbps: numeroOVacio(form.castigoNivel2SubidaMbps.value),
+      castigoGraciaHoras: numeroOVacio(form.castigoGraciaHoras.value),
     };
 
     // Validación rápida en el navegador. El servidor vuelve a validar todo.
@@ -102,10 +116,32 @@
     if (!datos.avisoTextoSuave) problemas.push('El texto del aviso suave es obligatorio.');
     if (!datos.avisoTextoVencido) problemas.push('El texto del aviso de pago vencido es obligatorio.');
     if (!datos.avisoTextoSuspendido) problemas.push('El texto de servicio suspendido es obligatorio.');
+    if (!datos.avisoTextoNivel2) problemas.push('El texto del nivel 2 es obligatorio.');
+    const velocidades = [
+      ['bajada del nivel 1', datos.castigoNivel1BajadaMbps],
+      ['subida del nivel 1', datos.castigoNivel1SubidaMbps],
+      ['bajada del nivel 2', datos.castigoNivel2BajadaMbps],
+      ['subida del nivel 2', datos.castigoNivel2SubidaMbps],
+    ];
+    velocidades.forEach(([nombre, valor]) => {
+      if (!Number.isInteger(valor) || valor < 1 || valor > 1000) {
+        problemas.push('La ' + nombre + ' del castigo debe estar entre 1 y 1000 Mbps.');
+      }
+    });
+    if (velocidades.every(([, valor]) => Number.isInteger(valor))) {
+      if (datos.castigoNivel2BajadaMbps > datos.castigoNivel1BajadaMbps
+          || datos.castigoNivel2SubidaMbps > datos.castigoNivel1SubidaMbps) {
+        problemas.push('El castigo del nivel 2 no puede ser más rápido que el del nivel 1.');
+      }
+    }
+    if (!Number.isInteger(datos.castigoGraciaHoras) || datos.castigoGraciaHoras < 1 || datos.castigoGraciaHoras > 168) {
+      problemas.push('Las horas de gracia deben estar entre 1 y 168.');
+    }
     [
       ['La plantilla', datos.plantillaRecordatorio],
       ['El texto del aviso suave', datos.avisoTextoSuave],
       ['El texto del aviso de pago vencido', datos.avisoTextoVencido],
+      ['El texto del nivel 2', datos.avisoTextoNivel2],
       ['El texto de servicio suspendido', datos.avisoTextoSuspendido],
     ].forEach(([nombre, texto]) => {
       (texto.match(/\{[^{}]*\}/g) || []).forEach((v) => {

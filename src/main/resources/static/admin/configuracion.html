@@ -121,12 +121,47 @@
           <textarea id="aviso-suave" name="avisoTextoSuave" rows="3" maxlength="500" required></textarea>
         </div>
         <div class="campo">
-          <label for="aviso-vencido">Después de los días de tolerancia (pago vencido)</label>
+          <label for="aviso-vencido">Nivel 1: 1 mes de atraso (pago vencido)</label>
           <textarea id="aviso-vencido" name="avisoTextoVencido" rows="3" maxlength="500" required></textarea>
+        </div>
+        <div class="campo">
+          <label for="aviso-nivel2">Nivel 2: 2 meses o más de atraso</label>
+          <textarea id="aviso-nivel2" name="avisoTextoNivel2" rows="3" maxlength="500" required></textarea>
         </div>
         <div class="campo">
           <label for="aviso-suspendido">Servicio suspendido</label>
           <textarea id="aviso-suspendido" name="avisoTextoSuspendido" rows="3" maxlength="500" required></textarea>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="titulo-castigo">
+        <h2 id="titulo-castigo" class="panel-titulo">Reducción de velocidad por morosidad</h2>
+        <p class="campo-ayuda">Si el cliente no paga, su velocidad baja después de las horas de gracia de su aviso.
+          Al quedar al día vuelve a la velocidad de su plan. Velocidades en Mbps: bajada y subida.</p>
+        <div class="fila-campos">
+          <div class="campo">
+            <label for="castigo-n1-bajada">Nivel 1: bajada (Mbps)</label>
+            <input id="castigo-n1-bajada" name="castigoNivel1BajadaMbps" type="number" min="1" max="1000" step="1" required>
+          </div>
+          <div class="campo">
+            <label for="castigo-n1-subida">Nivel 1: subida (Mbps)</label>
+            <input id="castigo-n1-subida" name="castigoNivel1SubidaMbps" type="number" min="1" max="1000" step="1" required>
+          </div>
+        </div>
+        <div class="fila-campos">
+          <div class="campo">
+            <label for="castigo-n2-bajada">Nivel 2: bajada (Mbps)</label>
+            <input id="castigo-n2-bajada" name="castigoNivel2BajadaMbps" type="number" min="1" max="1000" step="1" required>
+          </div>
+          <div class="campo">
+            <label for="castigo-n2-subida">Nivel 2: subida (Mbps)</label>
+            <input id="castigo-n2-subida" name="castigoNivel2SubidaMbps" type="number" min="1" max="1000" step="1" required>
+          </div>
+        </div>
+        <div class="campo">
+          <label for="castigo-gracia">Horas de gracia después del aviso</label>
+          <input id="castigo-gracia" name="castigoGraciaHoras" type="number" min="1" max="168" step="1" required>
+          <p class="campo-ayuda">Por defecto 24 horas. Entre 1 y 168.</p>
         </div>
       </section>
 

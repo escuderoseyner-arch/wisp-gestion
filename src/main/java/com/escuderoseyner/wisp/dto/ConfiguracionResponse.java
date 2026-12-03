@@ -15,6 +15,12 @@ public record ConfiguracionResponse(
         String moneda,
         String avisoTextoSuave,
         String avisoTextoVencido,
-        String avisoTextoSuspendido
+        String avisoTextoSuspendido,
+        String avisoTextoNivel2,
+        Integer castigoNivel1BajadaMbps,
+        Integer castigoNivel1SubidaMbps,
+        Integer castigoNivel2BajadaMbps,
+        Integer castigoNivel2SubidaMbps,
+        Integer castigoGraciaHoras
 ) {
 }

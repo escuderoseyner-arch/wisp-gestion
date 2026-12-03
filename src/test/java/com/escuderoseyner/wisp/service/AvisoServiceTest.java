@@ -87,7 +87,8 @@ class AvisoServiceTest {
                 LocalDate.now().withDayOfMonth(1), new BigDecimal("79.00"), BigDecimal.ZERO, BigDecimal.ZERO}));
         when(configuracionService.obtener()).thenReturn(new ConfiguracionResponse("Empresa Demo", null, null,
                 "900000000", "51", "900000000", "Empresa Demo", null, 3, "Hola", "S/",
-                "Suave {nombre}", "Vencido {nombre}", "Suspendido {nombre}"));
+                "Suave {nombre}", "Vencido {nombre}", "Suspendido {nombre}",
+                "Nivel 2 {nombre}", 10, 5, 5, 1, 24));
     }
 
     @Test

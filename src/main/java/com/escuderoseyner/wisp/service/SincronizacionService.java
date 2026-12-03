@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.ArrayList;
@@ -57,15 +58,17 @@ public class SincronizacionService {
     private final ClienteRepository clienteRepository;
     private final RedRepository redRepository;
     private final CargoRepository cargoRepository;
+    private final ConfiguracionService configuracionService;
 
     public SincronizacionService(ColaRepository colaRepository, AccionColaRepository accionColaRepository,
                                  ClienteRepository clienteRepository, RedRepository redRepository,
-                                 CargoRepository cargoRepository) {
+                                 CargoRepository cargoRepository, ConfiguracionService configuracionService) {
         this.colaRepository = colaRepository;
         this.accionColaRepository = accionColaRepository;
         this.clienteRepository = clienteRepository;
         this.redRepository = redRepository;
         this.cargoRepository = cargoRepository;
+        this.configuracionService = configuracionService;
     }
 
     // ---------- Recalcular ----------
@@ -102,6 +105,10 @@ public class SincronizacionService {
         Map<Integer, Map<YearMonth, BigDecimal>> pendientes = avisoRed
                 ? AvisoWifi.agruparPendientes(cargoRepository.findSaldosDeRed(red.getId()))
                 : Map.of();
+        // Castigo por morosidad (script 014): velocidades, horas de gracia y tolerancia de los meses
+        ConfiguracionService.Castigo configCastigo = configuracionService.castigo();
+        int tolerancia = configuracionService.diasTolerancia();
+        LocalDate hoy = ahora.toLocalDate();
 
         int cambios = 0;
         Set<Integer> conDueno = new HashSet<>();
@@ -125,13 +132,22 @@ public class SincronizacionService {
             String target = FormatoRouterOs.target(cliente.getIp());
             targetsVigentes.add(target);
             boolean ipPermitida = AvisoWifi.ipPermitida(cliente.getIp());
+            // Castigo: solo a quien recibe el aviso por Wi-Fi (si no, no tiene forma de enterarse)
+            boolean conAviso = avisoRed && ipPermitida && !Boolean.TRUE.equals(cliente.getSinAviso());
+            int nivel = conAviso
+                    ? CastigoMorosidad.nivel(cliente, pendientes.getOrDefault(cliente.getId(), Map.of()), tolerancia, hoy)
+                    : CastigoMorosidad.SIN_CASTIGO;
+            CastigoMorosidad.registrar(cliente, nivel, ahora);
+            int castigo = conAviso
+                    ? CastigoMorosidad.castigoAplicado(cliente, configCastigo.horasGracia(), ahora)
+                    : CastigoMorosidad.SIN_CASTIGO;
             boolean aviso = avisoRed && ipPermitida && !deshabilitada && !Boolean.TRUE.equals(cliente.getSinAviso())
                     && !AvisoWifi.pospuesto(cliente, ahora)
                     && !AvisoWifi.mesesEnAviso(cliente, pendientes.getOrDefault(cliente.getId(), Map.of()),
                     ahora.toLocalDate()).isEmpty();
             boolean cambio = aplicarDeseado(cola,
                     target,
-                    FormatoRouterOs.maxLimit(cliente.getPlan().getSubidaMbps(), cliente.getPlan().getBajadaMbps()),
+                    velocidadDeseada(cliente, castigo, configCastigo),
                     red.getColaPadre(),
                     FormatoRouterOs.comentario(cliente.getNombres()),
                     deshabilitada,
@@ -304,6 +320,20 @@ public class SincronizacionService {
         accion.setMotivo(motivo);
         accion.setCreadoPor(usuario);
         accionColaRepository.save(accion);
+    }
+
+    // Velocidad que va al MikroTik: la del plan, o la de castigo si le toca. Nunca más rápida que el plan.
+    static String velocidadDeseada(Cliente cliente, int castigo, ConfiguracionService.Castigo config) {
+        int bajada = cliente.getPlan().getBajadaMbps();
+        int subida = cliente.getPlan().getSubidaMbps();
+        if (castigo == CastigoMorosidad.NIVEL_1) {
+            bajada = Math.min(bajada, config.bajadaNivel1());
+            subida = Math.min(subida, config.subidaNivel1());
+        } else if (castigo == CastigoMorosidad.NIVEL_2) {
+            bajada = Math.min(bajada, config.bajadaNivel2());
+            subida = Math.min(subida, config.subidaNivel2());
+        }
+        return FormatoRouterOs.maxLimit(subida, bajada);
     }
 
     private static String clave(String nombre) {

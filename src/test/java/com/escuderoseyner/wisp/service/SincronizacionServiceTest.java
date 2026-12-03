@@ -57,6 +57,9 @@ class SincronizacionServiceTest {
     @Mock
     private CargoRepository cargoRepository;
 
+    @Mock
+    private ConfiguracionService configuracionService;
+
     @InjectMocks
     private SincronizacionService servicio;
 
@@ -84,6 +87,8 @@ class SincronizacionServiceTest {
             return c;
         });
         when(accionColaRepository.findByColaIdAndEstadoIn(any(), any())).thenReturn(List.of());
+        when(configuracionService.castigo()).thenReturn(new ConfiguracionService.Castigo(10, 5, 5, 1, 24));
+        when(configuracionService.diasTolerancia()).thenReturn(3);
     }
 
     private Cliente cliente(int id, String cola, EstadoCliente estado) {
