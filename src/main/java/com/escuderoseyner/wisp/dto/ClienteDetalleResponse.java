@@ -22,10 +22,14 @@ public record ClienteDetalleResponse(
         RedDelCliente red,           // null si no está en ninguna red (MikroTik)
         String nombreCola,
         boolean corteManual,
-        boolean sinAviso             // casilla "No mostrar aviso" de pago por Wi-Fi
+        boolean sinAviso,            // casilla "No mostrar aviso" de pago por Wi-Fi
+        MigracionDelCliente migracion // null = nunca migró a otra red
 ) {
 
     public record RedDelCliente(Integer id, String nombre) {
+    }
+
+    public record MigracionDelCliente(String redAnterior, String codigoAnterior, LocalDate fecha) {
     }
 
     public record PlanDelCliente(Integer id, String nombre, BigDecimal precio, boolean activo) {

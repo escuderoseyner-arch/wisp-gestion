@@ -10,6 +10,7 @@ import com.escuderoseyner.wisp.model.Caja;
 import com.escuderoseyner.wisp.model.CajaMovimiento;
 import com.escuderoseyner.wisp.model.Cliente;
 import com.escuderoseyner.wisp.model.Pago;
+import com.escuderoseyner.wisp.model.Red;
 import com.escuderoseyner.wisp.model.TipoMovimientoCaja;
 import com.escuderoseyner.wisp.model.Usuario;
 import com.escuderoseyner.wisp.repository.CajaMovimientoRepository;
@@ -214,10 +215,11 @@ public class CajaService {
     @Transactional
     public void registrarIngresoDePago(Pago pago) {
         Cliente cliente = pago.getCliente();
-        if (cliente.getRed() == null) {
+        Red red = redDelPago(cliente, pago.getFechaPago());
+        if (red == null) {
             return;
         }
-        cajaRepository.findByRedId(cliente.getRed().getId()).ifPresent(caja -> {
+        cajaRepository.findByRedId(red.getId()).ifPresent(caja -> {
             CajaMovimiento ingreso = new CajaMovimiento();
             ingreso.setCaja(caja);
             ingreso.setTipo(TipoMovimientoCaja.INGRESO_PAGO);
@@ -322,6 +324,16 @@ public class CajaService {
             saldo = total.getKey().suma() ? saldo.add(total.getValue()) : saldo.subtract(total.getValue());
         }
         return saldo;
+    }
+
+    // Caja del pago: si el pago es anterior a la migración del cliente, cuenta en la red ANTERIOR.
+    // Los pagos ya registrados conservan su caja (caja_movimientos.caja_id no cambia al migrar).
+    // null = el cliente no está en ninguna red.
+    private static Red redDelPago(Cliente cliente, LocalDate fechaPago) {
+        if (cliente.getFechaMigracion() != null && fechaPago.isBefore(cliente.getFechaMigracion())) {
+            return cliente.getMigradoDesdeRed();
+        }
+        return cliente.getRed();
     }
 
     // Los ingresos de antes de los abonos (script 011) conservan su texto "Pago ... (10/2026)"

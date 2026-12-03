@@ -5,6 +5,7 @@ import com.escuderoseyner.wisp.dto.ClienteDetalleResponse;
 import com.escuderoseyner.wisp.dto.ClienteRequest;
 import com.escuderoseyner.wisp.dto.ClienteResumenResponse;
 import com.escuderoseyner.wisp.dto.CuentaResponse;
+import com.escuderoseyner.wisp.dto.MigrarClienteRequest;
 import com.escuderoseyner.wisp.dto.PasswordInicialRequest;
 import com.escuderoseyner.wisp.dto.ReasignarCodigoRequest;
 import com.escuderoseyner.wisp.dto.SiguienteCodigoResponse;
@@ -96,6 +97,12 @@ public class ClienteController {
     public ClienteDetalleResponse reasignar(@PathVariable Integer id,
                                             @Valid @RequestBody ReasignarCodigoRequest request) {
         return clienteService.reasignarCodigo(id, request);
+    }
+
+    // Mueve al cliente a otra red (otro MikroTik). Conserva su historial de pagos.
+    @PostMapping("/{id}/migrar")
+    public ClienteDetalleResponse migrar(@PathVariable Integer id, @Valid @RequestBody MigrarClienteRequest request) {
+        return clienteService.migrarCliente(id, request);
     }
 
     @PostMapping("/{id}/cuenta")

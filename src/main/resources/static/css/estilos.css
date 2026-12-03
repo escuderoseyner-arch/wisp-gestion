@@ -871,6 +871,13 @@ body.con-nav-admin {
   background: var(--gris-fondo);
 }
 
+/* Cliente migrado de otra red (script 013) */
+.estado-migrado {
+  color: var(--primario-texto);
+  background: var(--superficie-2);
+  border: 1px solid var(--borde);
+}
+
 .estado-no_aplica,
 .estado-retirado {
   color: var(--gris-claro-texto);

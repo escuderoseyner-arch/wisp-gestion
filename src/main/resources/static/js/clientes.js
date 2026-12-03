@@ -34,6 +34,8 @@
   let clienteActual = null;
   // Formulario: { modo: 'crear' | 'editar' | 'reasignar', cliente }
   let estadoFormulario = null;
+  // Planes activos (de todas las redes) para el formulario de migrar
+  let planesParaMigrar = [];
   // Evita que una respuesta lenta de la lista pise a una más nueva
   let numeroDeCarga = 0;
 
@@ -191,6 +193,10 @@
     $('boton-cambiar-usuario').addEventListener('click', abrirFormularioUsuario);
     $('boton-cancelar-usuario').addEventListener('click', cerrarFormularioUsuario);
     $('form-usuario').addEventListener('submit', cambiarUsuario);
+    $('accion-migrar').addEventListener('click', abrirFormularioMigrar);
+    $('boton-cancelar-migrar').addEventListener('click', cerrarFormularioMigrar);
+    $('form-migrar').addEventListener('submit', migrarCliente);
+    $('form-migrar').redId.addEventListener('change', alCambiarRedMigrar);
     $('boton-cortar').addEventListener('click', () => cortarOReconectar(true));
     $('boton-reconectar').addEventListener('click', () => cortarOReconectar(false));
     $('boton-actualizar-mikrotik').addEventListener('click', () => {
@@ -538,6 +544,130 @@
     }
   }
 
+  // ---------- Migrar a otra red ----------
+
+  // Solo un cliente activo y que tenga red puede migrar
+  function puedeMigrar(cliente) {
+    return Boolean(cliente) && cliente.estado === 'ACTIVO' && Boolean(cliente.red);
+  }
+
+  async function abrirFormularioMigrar() {
+    limpiarAvisos();
+    const c = clienteActual;
+    const form = $('form-migrar');
+    form.reset();
+    Sesion.ocultar($('error-migrar'));
+    try {
+      const [redes, planes] = await Promise.all([Sesion.api(URL_REDES), Sesion.api(URL_PLANES_ACTIVOS)]);
+      const otras = redes.filter((r) => r.id !== c.red.id);
+      if (otras.length === 0) {
+        Sesion.mostrarError(cajaError, 'No hay otra red a la que migrarlo. Crea la red nueva primero.');
+        return;
+      }
+      planesParaMigrar = planes;
+      form.redId.replaceChildren(new Option('Elige una red', ''), ...otras.map((r) => new Option(r.nombre, r.id)));
+      llenarPlanesMigrar(null);
+      $('accion-migrar').hidden = true;
+      $('panel-migrar').hidden = false;
+      form.redId.focus({ preventScroll: true });
+    } catch (error) {
+      Sesion.mostrarError(cajaError, error);
+    }
+  }
+
+  function cerrarFormularioMigrar() {
+    $('panel-migrar').hidden = true;
+    $('form-migrar').reset();
+    Sesion.ocultar($('error-migrar'));
+    $('accion-migrar').hidden = !puedeMigrar(clienteActual);
+  }
+
+  // Planes de la red elegida y los de todas las redes. Pre-selecciona el plan actual si existe allí.
+  function llenarPlanesMigrar(redId) {
+    const select = $('form-migrar').planId;
+    if (!redId) {
+      select.replaceChildren(new Option('Elige una red primero', ''));
+      return;
+    }
+    const disponibles = planesParaMigrar.filter((p) => p.redId == null || p.redId === redId);
+    select.replaceChildren(new Option('Elige un plan', ''),
+      ...disponibles.map((p) => new Option(p.nombre + ' · ' + Formato.monto(p.precio), p.id)));
+    if (disponibles.some((p) => p.id === clienteActual.plan.id)) select.value = clienteActual.plan.id;
+  }
+
+  // Al elegir la red: sus planes y el siguiente código libre de esa red
+  async function alCambiarRedMigrar() {
+    const form = $('form-migrar');
+    const redId = form.redId.value ? Number(form.redId.value) : null;
+    Sesion.ocultar($('error-migrar'));
+    form.nuevoCodigo.value = '';
+    llenarPlanesMigrar(redId);
+    if (!redId) return;
+    try {
+      const sugerido = await Sesion.api(URL_CLIENTES + '/siguiente-codigo?redId=' + redId);
+      // Si mientras esperábamos eligió otra red, no pisamos su elección
+      if (Number(form.redId.value) === redId) form.nuevoCodigo.value = sugerido.codigo;
+    } catch (error) {
+      Sesion.mostrarError($('error-migrar'), error);
+    }
+  }
+
+  async function migrarCliente(evento) {
+    evento.preventDefault();
+    const cajaErrorMigrar = $('error-migrar');
+    Sesion.ocultar(cajaErrorMigrar);
+    const c = clienteActual;
+    const form = $('form-migrar');
+    const redId = form.redId.value ? Number(form.redId.value) : null;
+    const planId = form.planId.value ? Number(form.planId.value) : null;
+    const nuevoCodigo = form.nuevoCodigo.value.trim().toUpperCase();
+    const nuevaIp = form.nuevaIp.value.trim();
+
+    if (!redId) {
+      Sesion.mostrarMensaje(cajaErrorMigrar, 'Elige la red nueva.');
+      return;
+    }
+    if (!FORMATO_CODIGO.test(nuevoCodigo)) {
+      Sesion.mostrarMensaje(cajaErrorMigrar, 'El código debe tener el prefijo de la red nueva y letras o números (ej: CP-10).');
+      return;
+    }
+    if (nuevaIp && !FORMATO_IPV4.test(nuevaIp)) {
+      Sesion.mostrarMensaje(cajaErrorMigrar, 'La IP no es una IPv4 válida (ej: 192.168.2.20).');
+      return;
+    }
+    if (!planId) {
+      Sesion.mostrarMensaje(cajaErrorMigrar, 'Elige un plan.');
+      return;
+    }
+
+    const nombreRedNueva = form.redId.selectedOptions[0].textContent;
+    const confirmado = await confirmar({
+      titulo: '¿Migrar a ' + c.nombres + ' a ' + nombreRedNueva + '?',
+      texto: 'Pasará de ' + c.red.nombre + ' (' + c.codigo + ') a ' + nombreRedNueva + ' (' + nuevoCodigo + '). '
+        + 'Sus pagos se conservan. Su cola en ' + c.red.nombre + ' se desactiva.',
+      boton: 'Sí, migrar',
+    });
+    if (!confirmado) return;
+
+    const redAnterior = c.red.nombre;
+    const codigoAnterior = c.codigo;
+    const boton = $('boton-guardar-migrar');
+    boton.disabled = true;
+    try {
+      const actualizado = await Sesion.api(URL_CLIENTES + '/' + c.id + '/migrar', {
+        method: 'POST',
+        body: { redId, nuevoCodigo, nuevaIp: nuevaIp || null, planId },
+      });
+      dibujarDetalle(actualizado);
+      Sesion.mostrarMensaje(cajaExito, 'Cliente migrado de ' + redAnterior + ' (' + codigoAnterior + ') a '
+        + actualizado.red.nombre + ' (' + actualizado.codigo + ').');
+    } catch (error) {
+      Sesion.mostrarError(cajaErrorMigrar, error);
+    } finally {
+      boton.disabled = false;
+    }
+  }
+
   async function mostrarDetalle(id) {
     mostrarVista('detalle');
     clienteActual = null;
@@ -557,6 +687,13 @@
     const estado = $('det-estado');
     estado.className = 'estado estado-' + cliente.estado.toLowerCase();
     estado.textContent = ETIQUETA_ESTADO[cliente.estado];
+
+    // Etiqueta de migración (solo si alguna vez cambió de red)
+    const migrado = $('det-migracion');
+    migrado.hidden = !cliente.migracion;
+    migrado.textContent = cliente.migracion
+      ? 'Migrado desde ' + cliente.migracion.redAnterior + ' el ' + formatearFecha(cliente.migracion.fecha)
+      : '';
 
     const plan = cliente.plan.nombre + ' · ' + Formato.monto(cliente.plan.precio) + ' / mes'
       + (cliente.plan.activo ? '' : ' (plan desactivado)');
@@ -596,6 +733,7 @@
     $('boton-restablecer').hidden = retirado || !cuenta;
     $('boton-cambiar-usuario').hidden = retirado || !cuenta;
     cerrarFormularioUsuario();
+    cerrarFormularioMigrar();
     cargarPagos(cliente.id);
 
     // Acciones: un retirado ya no se modifica

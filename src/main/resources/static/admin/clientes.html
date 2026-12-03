@@ -81,6 +81,7 @@
         <div>
           <span id="det-codigo" class="codigo"></span>
           <h1 id="det-nombre" class="saludo"></h1>
+          <span id="det-migracion" class="estado estado-migrado" hidden></span>
         </div>
         <span id="det-estado" class="estado"></span>
       </div>
@@ -177,8 +178,42 @@
           <button type="button" id="accion-suspender" class="boton boton-secundario" hidden><span data-icono="pausa"></span>Suspender</button>
           <button type="button" id="accion-reactivar" class="boton boton-secundario" hidden><span data-icono="play"></span>Reactivar</button>
           <a id="accion-reasignar" class="boton boton-secundario" href="#"><span data-icono="intercambio"></span>Reasignar código</a>
+          <button type="button" id="accion-migrar" class="boton boton-secundario" hidden><span data-icono="intercambio"></span>Migrar a otra red</button>
           <button type="button" id="accion-retirar" class="boton boton-peligro"><span data-icono="salir"></span>Retirar cliente</button>
         </div>
+      </section>
+
+      <!-- Migrar a otra red (solo ADMIN, se abre desde "Migrar a otra red") -->
+      <section id="panel-migrar" class="panel" hidden data-solo-admin aria-labelledby="titulo-migrar">
+        <h2 id="titulo-migrar" class="panel-titulo">Migrar a otra red</h2>
+        <p class="campo-ayuda">Conserva todos sus pagos. Los pagos de antes de hoy siguen contando en la caja de la red anterior.</p>
+        <form id="form-migrar" class="form-en-linea" novalidate>
+          <div id="error-migrar" class="aviso aviso-error" role="alert" hidden></div>
+          <div class="campo">
+            <label for="migrar-red">Red nueva</label>
+            <select id="migrar-red" name="redId" required></select>
+          </div>
+          <div class="campo">
+            <label for="migrar-codigo">Nuevo código</label>
+            <input id="migrar-codigo" name="nuevoCodigo" type="text" maxlength="10" required autocomplete="off"
+                   autocapitalize="characters" spellcheck="false" aria-describedby="ayuda-migrar-codigo">
+            <p id="ayuda-migrar-codigo" class="campo-ayuda">Con el prefijo de la red nueva. Te sugerimos el siguiente libre.</p>
+          </div>
+          <div class="campo">
+            <label for="migrar-ip">Nueva IP (opcional)</label>
+            <input id="migrar-ip" name="nuevaIp" type="text" maxlength="15" inputmode="decimal" autocomplete="off"
+                   spellcheck="false" aria-describedby="ayuda-migrar-ip">
+            <p id="ayuda-migrar-ip" class="campo-ayuda">Su IP de la red anterior no sirve en la nueva. Si la dejas vacía, no tendrá cola hasta que le pongas una IP.</p>
+          </div>
+          <div class="campo">
+            <label for="migrar-plan">Plan</label>
+            <select id="migrar-plan" name="planId" required></select>
+          </div>
+          <div class="acciones">
+            <button type="submit" id="boton-guardar-migrar" class="boton boton-primario">Migrar cliente</button>
+            <button type="button" id="boton-cancelar-migrar" class="boton boton-secundario">Cancelar</button>
+          </div>
+        </form>
       </section>
     </section>
 

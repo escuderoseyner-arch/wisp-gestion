@@ -78,6 +78,18 @@ public class Cliente {
     @Column(name = "aviso_pospuesto_hasta")
     private LocalDateTime avisoPospuestoHasta;
 
+    // Migración a otra red (script 013). Todo null = nunca migró.
+    // Los pagos anteriores a fechaMigracion siguen en la Caja de migradoDesdeRed.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "migrado_desde_red_id")
+    private Red migradoDesdeRed;
+
+    @Column(name = "migrado_desde_codigo", length = 10)
+    private String migradoDesdeCodigo;
+
+    @Column(name = "fecha_migracion")
+    private LocalDate fechaMigracion;
+
     // STRING: guarda el texto "ACTIVO" y no un número (0, 1, 2)
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

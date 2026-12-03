@@ -4,6 +4,7 @@ import com.escuderoseyner.wisp.dto.ClienteDetalleResponse;
 import com.escuderoseyner.wisp.dto.ClienteRequest;
 import com.escuderoseyner.wisp.dto.ClienteResumenResponse;
 import com.escuderoseyner.wisp.dto.DatosCliente;
+import com.escuderoseyner.wisp.dto.MigrarClienteRequest;
 import com.escuderoseyner.wisp.dto.ReasignarCodigoRequest;
 import com.escuderoseyner.wisp.dto.SiguienteCodigoResponse;
 import com.escuderoseyner.wisp.model.Cliente;
@@ -231,6 +232,92 @@ public class ClienteService {
         return aDetalle(nuevo, Optional.empty());
     }
 
+    // ---------- Migrar a otra red ----------
+
+    // Cambia la red (MikroTik), el código, la IP y, si se elige, el plan. Es el MISMO cliente:
+    // sus pagos y cargos siguen con su id, así que el historial se conserva.
+    // Los pagos anteriores a la fecha de migración siguen en la Caja de la red anterior
+    // (CajaService.registrarIngresoDePago decide la caja según la fecha de cada pago).
+    @Transactional
+    public ClienteDetalleResponse migrarCliente(Integer id, MigrarClienteRequest request) {
+        Cliente cliente = buscarVigente(id);
+        if (cliente.getEstado() != EstadoCliente.ACTIVO) {
+            throw new ReglaNegocioException("Solo se puede migrar a un cliente activo. Este cliente está "
+                    + cliente.getEstado().name().toLowerCase(Locale.ROOT) + ".");
+        }
+        Red redAnterior = cliente.getRed();
+        if (redAnterior == null) {
+            throw new ReglaNegocioException("El cliente no tiene red asignada. Usa Editar para asignarle una red.");
+        }
+        Red redNueva = redRepository.findById(request.redId())
+                .orElseThrow(() -> new ReglaNegocioException("No existe la red elegida."));
+        if (redNueva.getId().equals(redAnterior.getId())) {
+            throw new ReglaNegocioException("El cliente ya está en la red " + redAnterior.getNombre() + ".");
+        }
+
+        // Guardamos el código anterior ANTES de validar: la validación cambia el cliente.
+        String codigoAnterior = cliente.getCodigo();
+        Integer planId = request.planId() != null ? request.planId() : cliente.getPlan().getId();
+
+        // Mismas reglas que al crear: código con el prefijo de la red nueva y libre, IP libre, cola libre,
+        // y plan de la red nueva o de todas. planActual = null: el plan actual cuenta como plan nuevo.
+        DatosMigracion datos = new DatosMigracion(cliente, request.nuevaIp(), planId, redNueva.getId());
+        validarYAplicar(cliente, request.nuevoCodigo(), datos, id, null, codigoAnterior, new ArrayList<>());
+
+        cliente.setMigradoDesdeRed(redAnterior);
+        cliente.setMigradoDesdeCodigo(codigoAnterior);
+        cliente.setFechaMigracion(CajaService.hoy());
+        cargoService.sincronizar(cliente); // el precio del plan nuevo rige desde el mes que viene
+        actualizarColas(cliente);          // cola nueva en la red nueva; la vieja se deshabilita y se corta
+        return aDetalle(cliente);
+    }
+
+    // Datos que no cambian al migrar (nombre, celular, día de pago...) tomados del propio cliente,
+    // junto con la red, IP y plan nuevos. Sin nombre de cola: se usa el código nuevo.
+    private record DatosMigracion(Cliente cliente, String ipNueva, Integer planId, Integer redId)
+            implements DatosCliente {
+
+        @Override
+        public String nombres() {
+            return cliente.getNombres();
+        }
+
+        @Override
+        public String celular() {
+            return cliente.getCelular();
+        }
+
+        @Override
+        public String referencia() {
+            return cliente.getReferencia();
+        }
+
+        @Override
+        public String zona() {
+            return cliente.getZona();
+        }
+
+        @Override
+        public Integer diaPago() {
+            return cliente.getDiaPago();
+        }
+
+        @Override
+        public LocalDate fechaInicio() {
+            return cliente.getFechaInicio();
+        }
+
+        @Override
+        public String ip() {
+            return ipNueva;
+        }
+
+        @Override
+        public String nombreCola() {
+            return null;
+        }
+    }
+
     // ---------- Validación ----------
 
     // Revisa todo y junta TODOS los problemas antes de avisar, para corregirlos de una vez.
@@ -431,6 +518,9 @@ public class ClienteService {
                         u.getDebeCambiarPassword())).orElse(null),
                 c.getRed() == null ? null
                         : new ClienteDetalleResponse.RedDelCliente(c.getRed().getId(), c.getRed().getNombre()),
-                c.getNombreCola(), c.getCorteManual(), c.getSinAviso());
+                c.getNombreCola(), c.getCorteManual(), c.getSinAviso(),
+                c.getMigradoDesdeRed() == null ? null
+                        : new ClienteDetalleResponse.MigracionDelCliente(c.getMigradoDesdeRed().getNombre(),
+                        c.getMigradoDesdeCodigo(), c.getFechaMigracion()));
     }
 }
