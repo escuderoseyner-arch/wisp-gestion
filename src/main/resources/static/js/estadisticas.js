@@ -50,6 +50,7 @@
     const m = datos.moneda;
     $('titulo-mes').textContent = 'Resumen de ' + Formato.nombreMes(datos.periodo);
     $('tablero').hidden = false;
+    dibujarAyudaTodas(datos);
 
     dibujarCobranza(datos.total, m);
     dibujarDeudores(datos.topDeudores, m);
@@ -72,6 +73,17 @@
   }
 
   // ---------- Textos y cifras ----------
+
+  // Aclara qué suma "Todas las redes": solo las marcadas como caja combinada (Redes > Editar).
+  // Cuypirmarca no entra; se ve eligiéndola sola en el selector.
+  function dibujarAyudaTodas(datos) {
+    const enTodas = SelectorRed.redId() === null;
+    const ayuda = $('ayuda-todas');
+    ayuda.hidden = $('selector-red').hidden || !enTodas;
+    ayuda.textContent = datos.redesTodas
+      ? 'Todas las redes suma solo ' + datos.redesTodas + '. Las demás redes se ven eligiéndolas en la lista.'
+      : 'Ninguna red está marcada para juntarse, así que "Todas las redes" suma todas. Márcalas en Redes > Editar.';
+  }
 
   function dibujarCobranza(ind, moneda) {
     $('esperado').textContent = Formato.dinero(moneda, Number(ind.esperado));

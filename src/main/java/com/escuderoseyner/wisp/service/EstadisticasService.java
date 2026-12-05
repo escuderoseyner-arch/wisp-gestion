@@ -66,19 +66,39 @@ public class EstadisticasService {
         YearMonth mes = mesTexto == null || mesTexto.isBlank() ? YearMonth.now() : parsearMes(mesTexto);
         Alcance alcance = alcanceRedes.actual();
         String moneda = configuracionService.moneda();
-        Alcance.FiltroRed filtro = alcance.filtro(redId);
         int tolerancia = configuracionService.diasTolerancia();
         LocalDate hoy = LocalDate.now();
 
+        // Las redes que puede ver el usuario. Cuypirmarca (y cualquier red sin caja_combinada) NO entra
+        // en "Todas las redes": solo se ve cuando se elige sola. Si ninguna está marcada, suma todas.
+        List<Red> visibles = redRepository.findAllByOrderByNombreAsc().stream()
+                .filter(r -> alcance.puedeVer(r.getId()))
+                .toList();
+        List<Red> combinables = visibles.stream()
+                .filter(r -> Boolean.TRUE.equals(r.getCajaCombinada()))
+                .toList();
+
+        Alcance.FiltroRed filtro;
+        List<Red> mostrar;
+        if (redId != null) {
+            filtro = alcance.filtro(redId); // 403 si la red no es suya
+            mostrar = visibles.stream().filter(r -> r.getId().equals(redId)).toList();
+        } else if (combinables.isEmpty()) {
+            filtro = alcance.filtro(null);
+            mostrar = visibles;
+        } else {
+            filtro = new Alcance.FiltroRed(false, combinables.stream().map(Red::getId).collect(Collectors.toSet()));
+            mostrar = combinables;
+        }
+
         EstadisticasResponse.Indicadores total = calcular(mes, filtro);
         List<EstadisticasResponse.RedEstadistica> redes = new ArrayList<>();
-        for (Red red : redRepository.findAllByOrderByNombreAsc()) {
-            if ((redId != null && !red.getId().equals(redId)) || !alcance.puedeVer(red.getId())) {
-                continue;
-            }
+        for (Red red : mostrar) {
             redes.add(new EstadisticasResponse.RedEstadistica(red.getId(), red.getNombre(),
                     calcular(mes, new Alcance.FiltroRed(false, Set.of(red.getId())))));
         }
+        // "Shiaunto + Porvenir": el texto que muestra la pantalla para "Todas las redes". Vacío = ninguna marcada
+        String redesTodas = combinables.stream().map(Red::getNombre).collect(Collectors.joining(" + "));
 
         List<EstadisticasCobranza.Grupo> grupos = gruposDe(filtro);
         EstadisticasCobranza.Clientes clientes = EstadisticasCobranza.clientes(grupos, mes, hoy, tolerancia);
@@ -87,7 +107,7 @@ public class EstadisticasService {
                 .map(EstadisticasService::aDeudor)
                 .toList();
 
-        return new EstadisticasResponse(mes.toString(), moneda, total, redes,
+        return new EstadisticasResponse(mes.toString(), moneda, total, redes, redesTodas,
                 cobradoPorDia(mes, filtro),
                 topDeudores,
                 irregulares(mes, grupos, tolerancia),

@@ -11,6 +11,7 @@ public record EstadisticasResponse(
         String moneda,
         Indicadores total,
         List<RedEstadistica> redes,
+        String redesTodas,                     // "Shiaunto + Porvenir": las que suma "Todas las redes"; "" = ninguna marcada
         List<DiaCobrado> cobradoPorDia,        // un elemento por día del mes (1 al último), con 0 si no hubo
         List<ClienteConDeuda> topDeudores,     // hasta 5, de mayor a menor deuda vencida
         List<ClienteIrregular> irregulares,    // pagaron tarde al menos 2 meses de los últimos 6
