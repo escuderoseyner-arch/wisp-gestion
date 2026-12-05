@@ -47,6 +47,9 @@ public record RedRequest(
         @Max(value = 28, message = "El día de pago del Starlink debe estar entre 1 y 28")
         Integer starlinkDiaPago,
 
-        LocalDate starlinkProximoPago
+        LocalDate starlinkProximoPago,
+
+        // Caja combinada (script 017). null = no va en la caja combinada
+        Boolean cajaCombinada
 ) implements DatosRed {
 }

@@ -24,6 +24,7 @@ public record RedResponse(
         long clientes,         // clientes vigentes (ACTIVO o SUSPENDIDO) en esta red
         BigDecimal starlinkMonto,       // 0 = sin Starlink (script 015)
         Integer starlinkDiaPago,
-        LocalDate starlinkProximoPago
+        LocalDate starlinkProximoPago,
+        boolean cajaCombinada    // se ve junta con las otras redes marcadas en Caja (script 017)
 ) {
 }

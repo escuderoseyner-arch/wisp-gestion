@@ -1,4 +1,6 @@
-// Caja por red para ADMIN: saldo, resumen del mes, retiros, descuento mensual e historial.
+// Caja por red para ADMIN y OPERADOR: saldo, resumen del mes, retiros, descuento mensual e historial.
+// Además, la "caja combinada": las redes marcadas (Redes > Editar) juntas, con el Starlink de cada una
+// arriba y una columna que dice de qué red es cada movimiento. Es solo lectura; los retiros se registran por red.
 // El saldo lo calcula el servidor sumando movimientos; aquí solo se muestra.
 
 (() => {
@@ -8,6 +10,8 @@
   const esAdmin = datos.rol === 'ADMIN';
 
   const URL_CAJAS = '/api/admin/cajas';
+  const URL_COMBINADA = URL_CAJAS + '/combinada';
+  const VALOR_COMBINADA = 'combinada'; // valor de la opción de la caja combinada en el selector
   const TIPOS = {
     INGRESO_PAGO: 'Pago de cliente',
     DESCUENTO_MENSUAL: 'Starlink',
@@ -19,14 +23,15 @@
   const cajaError = $('error');
   const inputMes = $('mes');
 
-  let cajaId = null;
-  let caja = null;          // detalle de la caja elegida
+  let combinada = false;    // true = se ve la caja combinada (no se puede retirar ni cambiar Starlink desde aquí)
+  let cajaId = null;        // caja de una red elegida (null en la combinada)
+  let caja = null;          // detalle de la caja elegida (null en la combinada)
   let verTodo = false;      // historial completo en vez de un mes
   let numeroDeCarga = 0;    // descarta respuestas viejas si se cambia rápido de mes
 
   Sesion.cargarEmpresa();
   $('cerrar-sesion').addEventListener('click', Sesion.cerrar);
-  $('red').addEventListener('change', () => elegirCaja(Number($('red').value)));
+  $('red').addEventListener('change', () => elegirCaja($('red').value));
   $('boton-retiro').addEventListener('click', abrirRetiro);
   $('boton-cancelar-retiro').addEventListener('click', cerrarRetiro);
   $('form-retiro').addEventListener('submit', guardarRetiro);
@@ -53,15 +58,15 @@
         $('sin-cajas').hidden = false;
         return;
       }
-      const selector = $('red');
-      selector.replaceChildren(...cajas.map((c) => {
-        const opcion = document.createElement('option');
-        opcion.value = c.id;
-        opcion.textContent = c.redNombre;
-        return opcion;
-      }));
+      const opciones = cajas.map((c) => opcion(c.id, c.redNombre));
+      // La caja combinada aparece si hay dos o más redes marcadas que este usuario puede ver
+      const combinadaDatos = await Sesion.api(URL_COMBINADA).catch(() => null);
+      if (combinadaDatos && combinadaDatos.cajas.length >= 2) {
+        opciones.push(opcion(VALOR_COMBINADA, combinadaDatos.nombre));
+      }
+      $('red').replaceChildren(...opciones);
       $('vista').hidden = false;
-      await elegirCaja(cajas[0].id);
+      await elegirCaja(String(cajas[0].id));
     } catch (error) {
       Sesion.mostrarError(cajaError, error);
     } finally {
@@ -69,41 +74,94 @@
     }
   }
 
-  async function elegirCaja(id) {
-    cajaId = id;
+  function opcion(valor, texto) {
+    const o = document.createElement('option');
+    o.value = valor;
+    o.textContent = texto;
+    return o;
+  }
+
+  async function elegirCaja(valor) {
+    combinada = valor === VALOR_COMBINADA;
+    cajaId = combinada ? null : Number(valor);
     Sesion.ocultar(cajaExito);
     Sesion.ocultar(cajaError);
     cerrarRetiro();
     cerrarRenovacion();
+    aplicarModo();
     await Promise.all([cargarDetalle(), cargarHistorial()]);
+  }
+
+  // Lo que cambia entre una red y la caja combinada
+  function aplicarModo() {
+    $('panel-starlink-combinada').hidden = !combinada;
+    $('linea-starlink').hidden = combinada;
+    $('boton-retiro').hidden = combinada;
+    $('titulo-saldo').textContent = combinada ? 'Saldo combinado' : 'Saldo de la caja';
+    $('th-red').hidden = !combinada;
   }
 
   async function cargarDetalle() {
     try {
-      dibujarDetalle(await Sesion.api(URL_CAJAS + '/' + cajaId));
+      if (combinada) {
+        caja = null;
+        dibujarCombinada(await Sesion.api(URL_COMBINADA));
+      } else {
+        caja = await Sesion.api(URL_CAJAS + '/' + cajaId);
+        dibujarDetalle(caja);
+      }
     } catch (error) {
       Sesion.mostrarError(cajaError, error);
     }
   }
 
-  function dibujarDetalle(detalle) {
-    caja = detalle;
-    const m = detalle.moneda;
-    const saldo = Number(detalle.saldo);
+  // Saldo y resumen del mes: lo que comparten la caja de una red y la combinada
+  function dibujarTotales(d) {
+    const m = d.moneda;
+    const saldo = Number(d.saldo);
     $('saldo').textContent = Formato.dinero(m, saldo);
     $('saldo').classList.toggle('monto-deuda', saldo < 0);
     $('saldo-aviso').hidden = saldo >= 0;
 
-    $('titulo-mes').textContent = 'Resumen de ' + Formato.nombreMes(detalle.mes);
-    $('mes-ingresos').textContent = '+ ' + Formato.dinero(m, detalle.ingresosMes);
-    $('mes-descuentos').textContent = '− ' + Formato.dinero(m, detalle.descuentosMes);
-    $('mes-retiros').textContent = '− ' + Formato.dinero(m, detalle.retirosMes);
+    $('titulo-mes').textContent = 'Resumen de ' + Formato.nombreMes(d.mes);
+    $('mes-ingresos').textContent = '+ ' + Formato.dinero(m, d.ingresosMes);
+    $('mes-descuentos').textContent = '− ' + Formato.dinero(m, d.descuentosMes);
+    $('mes-retiros').textContent = '− ' + Formato.dinero(m, d.retirosMes);
+  }
 
-    const d = detalle.descuento;
-    $('starlink-resumen').textContent = d.activo
-      ? 'Starlink: ' + Formato.dinero(m, d.monto) + ' el día ' + d.dia
+  function dibujarDetalle(detalle) {
+    dibujarTotales(detalle);
+    $('starlink-resumen').textContent = textoStarlink(detalle.descuento, detalle.moneda);
+  }
+
+  function textoStarlink(d, moneda) {
+    return d.activo
+      ? 'Starlink: ' + Formato.dinero(moneda, d.monto) + ' el día ' + d.dia
         + (d.proximaFecha ? ' · próximo: ' + Formato.fecha(d.proximaFecha) : '')
       : 'Starlink: pausado (no se descuenta)';
+  }
+
+  // Caja combinada: totales sumados y, arriba, el Starlink de cada red (costo y próximo pago)
+  function dibujarCombinada(combinadaDatos) {
+    dibujarTotales(combinadaDatos);
+    $('starlink-redes').replaceChildren(...combinadaDatos.cajas.map((c) => {
+      const d = c.descuento;
+      const tarjeta = document.createElement('div');
+      tarjeta.className = 'total';
+      const red = document.createElement('span');
+      red.className = 'total-etiqueta';
+      red.textContent = c.redNombre;
+      const valor = document.createElement('strong');
+      valor.className = 'total-valor';
+      valor.textContent = d.activo ? Formato.dinero(combinadaDatos.moneda, d.monto) + ' al mes' : 'Pausado';
+      const detalle = document.createElement('span');
+      detalle.className = 'total-detalle';
+      detalle.textContent = d.activo
+        ? 'Día ' + d.dia + (d.proximaFecha ? ' · próximo pago: ' + Formato.fecha(d.proximaFecha) : '')
+        : 'No se descuenta';
+      tarjeta.append(red, valor, detalle);
+      return tarjeta;
+    }));
   }
 
   // ---------- Historial ----------
@@ -123,7 +181,8 @@
     $('mes-nombre').textContent = Formato.nombreMes(inputMes.value);
 
     const miCarga = ++numeroDeCarga;
-    const url = URL_CAJAS + '/' + cajaId + '/movimientos' + (verTodo ? '' : '?mes=' + encodeURIComponent(inputMes.value));
+    const base = combinada ? URL_CAJAS + '/combinada/movimientos' : URL_CAJAS + '/' + cajaId + '/movimientos';
+    const url = base + (verTodo ? '' : '?mes=' + encodeURIComponent(inputMes.value));
     try {
       const historial = await Sesion.api(url);
       if (miCarga !== numeroDeCarga) return;
@@ -160,15 +219,19 @@
         acciones.appendChild(boton);
       }
 
-      fila.append(
+      const celdas = [
         celda(Formato.fecha(mov.fecha), 'sin-salto'),
         celda(TIPOS[mov.tipo] || mov.tipo, 'sin-salto'),
+      ];
+      if (combinada) celdas.push(celda(mov.redNombre, 'sin-salto'));
+      celdas.push(
         celda(mov.descripcion),
         celda((suma ? '+ ' : '− ') + Formato.dinero(m, mov.monto), 'numero ' + (suma ? 'monto-ingreso' : 'monto-egreso')),
         celda(Formato.dinero(m, saldo), 'numero' + (saldo < 0 ? ' monto-deuda' : '')),
         celda(mov.hechoPor || 'Automático', 'sin-salto'),
         acciones,
       );
+      fila.append(...celdas);
       return fila;
     });
     $('filas-historial').replaceChildren(...filas);
@@ -225,6 +288,7 @@
         method: 'POST',
         body: { monto, fecha: fecha || null, descripcion },
       });
+      caja = detalle;
       dibujarDetalle(detalle);
       cerrarRetiro();
       Sesion.mostrarMensaje(cajaExito, 'Retiro registrado.');
@@ -246,7 +310,8 @@
     });
     if (!confirmado) return;
     try {
-      await Sesion.api(URL_CAJAS + '/' + cajaId + '/retiros/' + mov.id, { method: 'DELETE' });
+      // La caja del movimiento (en la combinada, cada fila es de una red distinta)
+      await Sesion.api(URL_CAJAS + '/' + mov.cajaId + '/retiros/' + mov.id, { method: 'DELETE' });
       Sesion.mostrarMensaje(cajaExito, 'Retiro eliminado.');
       await Promise.all([cargarDetalle(), cargarHistorial()]);
     } catch (error) {

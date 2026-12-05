@@ -285,6 +285,9 @@
     form.starlinkMonto.value = red ? red.starlinkMonto : '';
     form.starlinkDiaPago.value = red && red.starlinkDiaPago ? red.starlinkDiaPago : '';
     form.starlinkProximoPago.value = red && red.starlinkProximoPago ? red.starlinkProximoPago : '';
+    // Caja combinada (script 017): solo al editar
+    $('bloque-caja-combinada').hidden = !red;
+    form.cajaCombinada.checked = Boolean(red && red.cajaCombinada);
     form.token.value = '';
     form.querySelector('input[name="origenToken"][value="generar"]').checked = true;
     $('campo-token-propio').hidden = true;
@@ -327,6 +330,7 @@
       red.starlinkMonto = form.starlinkMonto.value === '' ? 0 : Number(form.starlinkMonto.value);
       red.starlinkDiaPago = form.starlinkDiaPago.value === '' ? null : Number(form.starlinkDiaPago.value);
       red.starlinkProximoPago = form.starlinkProximoPago.value || null;
+      red.cajaCombinada = form.cajaCombinada.checked;
     }
     if (!editando && origenToken() === 'propio') {
       red.token = form.token.value.trim();

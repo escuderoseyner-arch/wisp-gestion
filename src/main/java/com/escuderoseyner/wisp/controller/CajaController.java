@@ -1,5 +1,6 @@
 package com.escuderoseyner.wisp.controller;
 
+import com.escuderoseyner.wisp.dto.CajaCombinadaResponse;
 import com.escuderoseyner.wisp.dto.CajaDetalleResponse;
 import com.escuderoseyner.wisp.dto.CajaResumenResponse;
 import com.escuderoseyner.wisp.dto.DescuentoCajaRequest;
@@ -47,6 +48,18 @@ public class CajaController {
     @GetMapping("/{id}/movimientos")
     public HistorialCajaResponse historial(@PathVariable Integer id, @RequestParam(required = false) String mes) {
         return cajaService.historial(id, mes);
+    }
+
+    // Las redes marcadas "caja combinada" juntas (solo las que puede ver). Literal: gana a /{id}.
+    // Para ADMIN y OPERADOR: /cajas/{id} y /cajas/{id}/movimientos ya los permiten en SecurityConfig.
+    @GetMapping("/combinada")
+    public CajaCombinadaResponse combinada() {
+        return cajaService.combinada();
+    }
+
+    @GetMapping("/combinada/movimientos")
+    public HistorialCajaResponse historialCombinado(@RequestParam(required = false) String mes) {
+        return cajaService.historialCombinado(mes);
     }
 
     // El admin que retira sale del token, nunca de un dato enviado por el navegador

@@ -69,6 +69,10 @@ public class Red {
     @Column(name = "starlink_proximo_pago")
     private LocalDate starlinkProximoPago;
 
+    // Caja combinada (script 017): las redes marcadas se ven juntas en Caja (ej: Shiaunto + Porvenir)
+    @Column(name = "caja_combinada", nullable = false)
+    private Boolean cajaCombinada = false;
+
     @Column(name = "ultima_conexion")
     private LocalDateTime ultimaConexion;
 

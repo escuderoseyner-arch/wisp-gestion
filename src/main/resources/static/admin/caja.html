@@ -39,9 +39,15 @@
 
     <div id="vista" hidden>
       <div class="campo" id="campo-red">
-        <label for="red">Red</label>
+        <label for="red">Caja</label>
         <select id="red"></select>
       </div>
+
+      <!-- Caja combinada: el Starlink de cada red, arriba de todo -->
+      <section id="panel-starlink-combinada" class="panel" aria-labelledby="titulo-starlink-combinada" hidden>
+        <h2 id="titulo-starlink-combinada" class="panel-titulo">Starlink de cada red</h2>
+        <div id="starlink-redes" class="totales"></div>
+      </section>
 
       <!-- Saldo y resumen del mes -->
       <section class="panel" aria-labelledby="titulo-saldo">
@@ -70,7 +76,7 @@
       </section>
 
       <!-- Pago mensual de Starlink: una línea; el formulario se despliega con "Editar" -->
-      <div class="linea-starlink">
+      <div class="linea-starlink" id="linea-starlink">
         <p id="starlink-resumen" class="linea-starlink-texto"></p>
         <button type="button" id="boton-registrar-starlink" class="boton boton-primario boton-compacto" data-solo-admin><span data-icono="mas"></span>Registrar pago</button>
         <a href="/admin/redes.html" class="boton boton-secundario boton-compacto" data-solo-admin><span data-icono="editar"></span>Editar en Redes</a>
@@ -155,6 +161,7 @@
               <tr>
                 <th scope="col">Fecha</th>
                 <th scope="col">Tipo</th>
+                <th scope="col" id="th-red" hidden>Red</th>
                 <th scope="col">Descripción</th>
                 <th scope="col" class="numero">Monto</th>
                 <th scope="col" class="numero">Saldo</th>

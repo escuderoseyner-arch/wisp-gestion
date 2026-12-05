@@ -1,5 +1,6 @@
 package com.escuderoseyner.wisp.service;
 
+import com.escuderoseyner.wisp.dto.CajaCombinadaResponse;
 import com.escuderoseyner.wisp.dto.CajaDetalleResponse;
 import com.escuderoseyner.wisp.dto.CajaResumenResponse;
 import com.escuderoseyner.wisp.dto.DescuentoCajaRequest;
@@ -28,15 +29,19 @@ import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 // Caja de una red: sube con cada abono de sus clientes (por el monto exacto),
 // baja con el pago mensual de Starlink y con retiros.
 // El saldo nunca se guarda: siempre es la suma de los movimientos.
+// La caja combinada junta las redes marcadas "caja combinada" (script 017) en una sola vista de lectura
+// y en el historial, cada movimiento dice de qué red es.
 @Service
 public class CajaService {
 
@@ -105,18 +110,66 @@ public class CajaService {
     // la lista se devuelve del más reciente al más antiguo.
     @Transactional(readOnly = true)
     public HistorialCajaResponse historial(Integer cajaId, String mesTexto) {
-        buscarCajaVisible(cajaId);
+        return historialDe(List.of(buscarCajaVisible(cajaId)), mesTexto);
+    }
+
+    // ---------- Caja combinada ----------
+
+    // Las cajas de las redes marcadas "caja combinada" que el usuario puede ver (en orden de nombre)
+    private List<Caja> cajasCombinadas() {
+        Alcance alcance = alcanceRedes.actual();
+        return cajaRepository.findTodasConRed().stream()
+                .filter(c -> Boolean.TRUE.equals(c.getRed().getCajaCombinada()) && alcance.puedeVer(c.getRed().getId()))
+                .toList();
+    }
+
+    // Una fila por red (con su Starlink) y los totales sumados. El nombre junta las redes: "Shiaunto + Porvenir".
+    // La pantalla muestra la opción solo si son dos o más.
+    @Transactional(readOnly = true)
+    public CajaCombinadaResponse combinada() {
+        List<CajaDetalleResponse> cajas = cajasCombinadas().stream()
+                .map(c -> detalle(c.getId()))
+                .toList();
+        BigDecimal saldo = BigDecimal.ZERO;
+        BigDecimal ingresos = BigDecimal.ZERO;
+        BigDecimal descuentos = BigDecimal.ZERO;
+        BigDecimal retiros = BigDecimal.ZERO;
+        for (CajaDetalleResponse caja : cajas) {
+            saldo = saldo.add(caja.saldo());
+            ingresos = ingresos.add(caja.ingresosMes());
+            descuentos = descuentos.add(caja.descuentosMes());
+            retiros = retiros.add(caja.retirosMes());
+        }
+        String nombre = cajas.stream().map(CajaDetalleResponse::redNombre).collect(Collectors.joining(" + "));
+        return new CajaCombinadaResponse(nombre, configuracionService.moneda(), YearMonth.from(hoy()).toString(),
+                saldo, ingresos, descuentos, retiros, cajas);
+    }
+
+    // Movimientos de todas las cajas combinadas, con el saldo sumado de todas ellas
+    @Transactional(readOnly = true)
+    public HistorialCajaResponse historialCombinado(String mesTexto) {
+        return historialDe(cajasCombinadas(), mesTexto);
+    }
+
+    // Una o varias cajas. Con varias, el saldo inicial es la suma de los saldos de antes del mes.
+    private HistorialCajaResponse historialDe(List<Caja> cajas, String mesTexto) {
         YearMonth mes = mesTexto == null || mesTexto.isBlank() ? null : parsearMes(mesTexto);
 
-        BigDecimal saldo;
-        List<CajaMovimiento> movimientos;
-        if (mes == null) {
-            saldo = BigDecimal.ZERO;
-            movimientos = movimientoRepository.findDeCaja(cajaId);
-        } else {
-            saldo = saldo(movimientoRepository.sumarPorTipoAntesDe(cajaId, mes.atDay(1)));
-            movimientos = movimientoRepository.findDeCajaEntre(cajaId, mes.atDay(1), mes.atEndOfMonth());
+        BigDecimal saldo = BigDecimal.ZERO;
+        List<CajaMovimiento> movimientos = new ArrayList<>();
+        Map<Integer, Caja> cajasPorId = new HashMap<>();
+        for (Caja caja : cajas) {
+            Integer id = caja.getId();
+            cajasPorId.put(id, caja);
+            if (mes == null) {
+                movimientos.addAll(movimientoRepository.findDeCaja(id));
+            } else {
+                saldo = saldo.add(saldo(movimientoRepository.sumarPorTipoAntesDe(id, mes.atDay(1))));
+                movimientos.addAll(movimientoRepository.findDeCajaEntre(id, mes.atDay(1), mes.atEndOfMonth()));
+            }
         }
+        // Varias cajas: se ordenan juntas por fecha e id (con una sola caja ya vienen así)
+        movimientos.sort(Comparator.comparing(CajaMovimiento::getFecha).thenComparing(CajaMovimiento::getId));
         BigDecimal saldoInicial = saldo;
 
         // Ingresos por pago: los hizo el admin que registró el pago (pagos.registrado_por),
@@ -132,9 +185,10 @@ public class CajaService {
         List<MovimientoCajaResponse> filas = new ArrayList<>();
         for (CajaMovimiento m : movimientos) {
             saldo = m.getTipo().suma() ? saldo.add(m.getMonto()) : saldo.subtract(m.getMonto());
+            Caja caja = cajasPorId.get(m.getCaja().getId());
             filas.add(new MovimientoCajaResponse(m.getId(), m.getFecha(), m.getTipo(), m.getDescripcion(),
                     m.getMonto(), saldo, hechoPor(m, registradorDePago),
-                    m.getTipo() == TipoMovimientoCaja.RETIRO));
+                    m.getTipo() == TipoMovimientoCaja.RETIRO, caja.getId(), caja.getRed().getNombre()));
         }
         Collections.reverse(filas);
         return new HistorialCajaResponse(mes == null ? null : mes.toString(), configuracionService.moneda(),

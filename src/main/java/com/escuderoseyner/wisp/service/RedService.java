@@ -106,6 +106,7 @@ public class RedService {
         red.setStarlinkMonto(starlink);
         red.setStarlinkDiaPago(request.starlinkDiaPago());
         red.setStarlinkProximoPago(request.starlinkProximoPago());
+        red.setCajaCombinada(Boolean.TRUE.equals(request.cajaCombinada()));
         // La caja de la red descuenta lo que diga la red, y aparece en el selector de Caja
         cajaService.sincronizarStarlink(red);
         // Si cambió la cola padre, cambia el parent de todas sus colas
@@ -289,7 +290,8 @@ public class RedService {
                 separarProtegidas(red.getColasProtegidas()), red.getIntervaloSegundos(), red.getModo(),
                 red.getInstalacionPendiente(), red.getAvisoActivo(), red.getUltimaConexion(), red.getUltimoReporte(), red.getUltimaIp(),
                 clienteRepository.countByRedIdAndEstadoNot(red.getId(), EstadoCliente.RETIRADO),
-                red.getStarlinkMonto(), red.getStarlinkDiaPago(), red.getStarlinkProximoPago());
+                red.getStarlinkMonto(), red.getStarlinkDiaPago(), red.getStarlinkProximoPago(),
+                Boolean.TRUE.equals(red.getCajaCombinada()));
     }
 
     // Starlink (script 015): si la red paga Starlink, hacen falta el día de pago y la fecha del próximo pago
