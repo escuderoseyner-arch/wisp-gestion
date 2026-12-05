@@ -159,7 +159,7 @@
     });
     const leyenda = { labels: { color: c.texto } };
 
-    dibujar('grafica-dias', {
+    pintarGrafica('grafica-dias', {
       type: 'bar',
       data: {
         labels: datos.cobradoPorDia.map((d) => String(d.dia)),
@@ -180,7 +180,7 @@
       },
     });
 
-    dibujar('grafica-clientes', {
+    pintarGrafica('grafica-clientes', {
       type: 'doughnut',
       data: {
         labels: ['Al día', 'Atrasados'],
@@ -196,7 +196,7 @@
       },
     });
 
-    dibujar('grafica-planes', {
+    pintarGrafica('grafica-planes', {
       type: 'bar',
       data: {
         labels: datos.clientesPorPlan.map((p) => p.plan),
@@ -215,7 +215,7 @@
     });
     $('sin-planes').hidden = datos.clientesPorPlan.length > 0;
 
-    dibujar('grafica-tendencia', {
+    pintarGrafica('grafica-tendencia', {
       type: 'line',
       data: {
         labels: datos.tendencia.map((t) => etiquetaMes(t.periodo)),
@@ -240,8 +240,9 @@
     });
   }
 
-  // Crea la gráfica o, si ya existe, cambia sus datos y la vuelve a pintar
-  function dibujar(id, config) {
+  // Crea la gráfica (destruye la anterior si existe). OJO: no llamarla "dibujar": ese nombre es
+  // el del tablero (dibujar(datos)) y la segunda declaración lo pisaba en silencio.
+  function pintarGrafica(id, config) {
     const lienzo = $(id);
     if (!lienzo) return;
     if (graficas[id]) {
