@@ -34,6 +34,15 @@ public interface PagoAplicacionRepository extends JpaRepository<PagoAplicacion, 
             """)
     List<PagoAplicacion> findDelPeriodo(LocalDate periodo);
 
+    // [id del cargo, fecha del abono más nuevo que se le aplicó] de los cargos entre dos meses
+    // (estadísticas: un mes pagado tarde si ese abono llegó después del vencimiento)
+    @Query("""
+            SELECT a.cargo.id, MAX(a.pago.fechaPago) FROM PagoAplicacion a
+            WHERE a.cargo.periodo BETWEEN :desde AND :hasta
+            GROUP BY a.cargo.id
+            """)
+    List<Object[]> findUltimoAbonoPorCargoEntre(LocalDate desde, LocalDate hasta);
+
     // [id del cliente, suma de lo aplicado a sus meses]
     @Query("SELECT a.pago.cliente.id, SUM(a.monto) FROM PagoAplicacion a GROUP BY a.pago.cliente.id")
     List<Object[]> findTotalAplicadoPorCliente();

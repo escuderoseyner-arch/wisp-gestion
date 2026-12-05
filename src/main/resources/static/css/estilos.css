@@ -1764,3 +1764,126 @@ body.con-nav-admin {
   flex-basis: 100%;
   margin: 0;
 }
+
+/* ---------- Tablero de estadísticas ---------- */
+
+/* Una columna en celular; dos desde tablet. Lo que dice "ancho-completo" ocupa las dos */
+.tablero {
+  display: grid;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.tablero > .panel {
+  margin-top: 0;
+}
+
+.ancho-completo {
+  grid-column: 1 / -1;
+}
+
+.grafica {
+  position: relative;
+  height: 240px;
+}
+
+.grafica-dona {
+  height: 220px;
+}
+
+.cobranza-progreso {
+  margin-top: 18px;
+}
+
+.cobranza-progreso .encabezado-panel {
+  margin-bottom: 8px;
+}
+
+.progreso-cifra {
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+
+.progreso {
+  height: 16px;
+  overflow: hidden;
+  background: var(--superficie-2);
+  border: 1px solid var(--borde);
+  border-radius: 999px;
+}
+
+.progreso-barra {
+  width: 0;
+  height: 100%;
+  background: var(--primario);
+  border-radius: 999px;
+  transition: width 400ms ease;
+}
+
+@media (min-width: 768px) {
+  .tablero {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---------- Menú lateral (escritorio, desde 992px) ----------
+   Desde 992px la barra superior se vuelve una columna fija a la izquierda, con el menú arriba
+   y Claro/Oscuro y Salir abajo. Entre 960 y 991px y en celular se queda como estaba. */
+@media (min-width: 992px) {
+  body.con-nav-admin {
+    padding-left: 232px;
+  }
+
+  body.con-nav-admin > .barra {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 30;
+    width: 232px;
+    height: 100vh;
+    height: 100dvh;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 6px;
+    padding: 16px 12px;
+    overflow-y: auto;
+    border-right: 1px solid var(--borde);
+    border-bottom: 0;
+  }
+
+  body.con-nav-admin > .barra .barra-marca {
+    padding: 4px 8px 14px;
+  }
+
+  body.con-nav-admin > .barra .barra-nombre {
+    white-space: normal;
+  }
+
+  /* El menú ocupa el espacio del medio: así Claro/Oscuro y Salir quedan abajo */
+  body.con-nav-admin > .barra .nav-admin {
+    flex: 1 1 auto;
+  }
+
+  body.con-nav-admin > .barra .nav-admin ul {
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 4px;
+  }
+
+  body.con-nav-admin > .barra .nav-admin li {
+    width: 100%;
+  }
+
+  body.con-nav-admin > .barra .nav-enlace {
+    justify-content: flex-start;
+    width: 100%;
+    padding: 0 14px;
+  }
+
+  body.con-nav-admin > .barra > .boton-compacto {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}

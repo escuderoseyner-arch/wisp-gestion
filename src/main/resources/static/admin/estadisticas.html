@@ -8,6 +8,11 @@
   <link rel="icon" href="data:,">
   <script src="/js/tema.js"></script>
   <link rel="stylesheet" href="/css/estilos.css">
+  <!-- Chart.js desde CDN. El hash (integrity) hace que el navegador rechace el archivo si el CDN lo cambia.
+       Por eso la CSP de SecurityConfig permite cdn.jsdelivr.net solo para scripts. -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"
+          integrity="sha384-9nhczxUqK87bcKHh20fSQcTGD4qq5GhayNYSYWqwBkINBhOfQLg/P5HG5lF1urn4"
+          crossorigin="anonymous" defer></script>
   <script src="/js/sesion.js" defer></script>
   <script src="/js/iconos.js" defer></script>
   <script src="/js/nav-admin.js" defer></script>
@@ -46,31 +51,87 @@
 
     <p id="cargando" class="saludo-sub">Cargando estadísticas…</p>
 
-    <section class="panel" aria-labelledby="titulo-cobranza" id="bloque-cobranza" hidden>
-      <h2 id="titulo-cobranza" class="panel-titulo">Cobranza del mes</h2>
-      <dl class="datos">
-        <div><dt>Esperado</dt><dd id="esperado"></dd></div>
-        <div><dt>Recaudado</dt><dd id="cobrado"></dd></div>
-        <div><dt>Pendiente</dt><dd id="pendiente"></dd></div>
-        <div><dt>Porcentaje de cobranza</dt><dd id="porcentaje"></dd></div>
-      </dl>
-      <p class="campo-ayuda">Recaudado son los abonos recibidos en el mes, aunque sean de meses anteriores.</p>
-    </section>
+    <div class="tablero" id="tablero" hidden>
 
-    <section class="panel" aria-labelledby="titulo-clientes" id="bloque-clientes" hidden>
-      <h2 id="titulo-clientes" class="panel-titulo">Clientes</h2>
-      <dl class="datos">
-        <div><dt>Al día</dt><dd id="al-dia"></dd></div>
-        <div><dt>Atrasados</dt><dd id="atrasados"></dd></div>
-        <div><dt>Cliente con más deuda</dt><dd id="mayor-deuda"></dd></div>
-      </dl>
-      <p class="campo-ayuda">Atrasado: tiene un mes vencido sin pagar, hasta el mes elegido.</p>
-    </section>
+      <!-- Cobranza del mes -->
+      <section class="panel ancho-completo" aria-labelledby="titulo-cobranza">
+        <h2 id="titulo-cobranza" class="panel-titulo">Cobranza del mes</h2>
+        <div class="totales totales-3">
+          <div class="total">
+            <span class="total-etiqueta">Esperado</span>
+            <strong id="esperado" class="total-valor">—</strong>
+          </div>
+          <div class="total">
+            <span class="total-etiqueta">Recaudado</span>
+            <strong id="cobrado" class="total-valor monto-ingreso">—</strong>
+          </div>
+          <div class="total">
+            <span class="total-etiqueta">Pendiente</span>
+            <strong id="pendiente" class="total-valor total-pendiente">—</strong>
+          </div>
+        </div>
+        <div class="cobranza-progreso">
+          <div class="encabezado-panel">
+            <span class="total-etiqueta">Porcentaje cobrado</span>
+            <strong id="porcentaje" class="progreso-cifra">—</strong>
+          </div>
+          <div class="progreso" role="progressbar" aria-labelledby="titulo-cobranza" aria-valuemin="0" aria-valuemax="100" id="progreso">
+            <div id="progreso-barra" class="progreso-barra"></div>
+          </div>
+          <p class="campo-ayuda">Recaudado son los abonos recibidos en el mes, aunque sean de meses anteriores. El porcentaje compara lo cobrado de los cargos del mes con lo que se esperaba.</p>
+        </div>
+      </section>
 
-    <section class="panel" aria-labelledby="titulo-redes" id="bloque-redes" hidden>
-      <h2 id="titulo-redes" class="panel-titulo">Por red</h2>
-      <ul id="lista-redes" class="lista-filas" aria-label="Estadísticas por red"></ul>
-    </section>
+      <!-- Pagos por día -->
+      <section class="panel ancho-completo" aria-labelledby="titulo-dias">
+        <h2 id="titulo-dias" class="panel-titulo">Pagos por día</h2>
+        <div class="grafica"><canvas id="grafica-dias" role="img" aria-label="Monto recaudado por día del mes"></canvas></div>
+        <p class="campo-ayuda">Cada barra es un día del mes. Sirve para ver en qué días se concentran los pagos.</p>
+      </section>
+
+      <!-- Al día vs atrasados -->
+      <section class="panel" aria-labelledby="titulo-clientes">
+        <h2 id="titulo-clientes" class="panel-titulo">Al día y atrasados</h2>
+        <div class="grafica grafica-dona"><canvas id="grafica-clientes" role="img" aria-label="Clientes al día y atrasados"></canvas></div>
+        <p id="resumen-clientes" class="campo-ayuda"></p>
+        <p class="campo-ayuda">Atrasado: tiene un mes vencido sin pagar, hasta el mes elegido.</p>
+      </section>
+
+      <!-- Top 5 deudores -->
+      <section class="panel" aria-labelledby="titulo-deudores">
+        <h2 id="titulo-deudores" class="panel-titulo">Los 5 con más deuda</h2>
+        <ol id="lista-deudores" class="lista-filas" aria-label="Clientes con más deuda"></ol>
+        <p id="sin-deudores" class="vacio" hidden>Nadie está atrasado.</p>
+      </section>
+
+      <!-- Irregulares -->
+      <section class="panel" aria-labelledby="titulo-irregulares">
+        <h2 id="titulo-irregulares" class="panel-titulo">Pagan tarde con frecuencia</h2>
+        <ul id="lista-irregulares" class="lista-filas" aria-label="Clientes que pagan tarde con frecuencia"></ul>
+        <p id="sin-irregulares" class="vacio" hidden>Nadie pagó tarde 2 meses o más en los últimos 6.</p>
+        <p class="campo-ayuda">Pagó después del vencimiento al menos 2 de los últimos 6 meses.</p>
+      </section>
+
+      <!-- Distribución por plan -->
+      <section class="panel" aria-labelledby="titulo-planes">
+        <h2 id="titulo-planes" class="panel-titulo">Clientes por plan</h2>
+        <div class="grafica"><canvas id="grafica-planes" role="img" aria-label="Número de clientes por plan"></canvas></div>
+        <p id="sin-planes" class="vacio" hidden>No hay clientes vigentes.</p>
+      </section>
+
+      <!-- Tendencia -->
+      <section class="panel" aria-labelledby="titulo-tendencia">
+        <h2 id="titulo-tendencia" class="panel-titulo">Tendencia de cobranza</h2>
+        <div class="grafica"><canvas id="grafica-tendencia" role="img" aria-label="Porcentaje de cobranza de los últimos 6 meses"></canvas></div>
+        <p class="campo-ayuda">Porcentaje cobrado de cada uno de los últimos 6 meses, hasta el mes elegido.</p>
+      </section>
+
+      <!-- Por red -->
+      <section class="panel ancho-completo" aria-labelledby="titulo-redes" id="bloque-redes" hidden>
+        <h2 id="titulo-redes" class="panel-titulo">Por red</h2>
+        <ul id="lista-redes" class="lista-filas" aria-label="Estadísticas por red"></ul>
+      </section>
+    </div>
   </main>
 </body>
 </html>

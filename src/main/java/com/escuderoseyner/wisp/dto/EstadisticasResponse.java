@@ -3,12 +3,19 @@ package com.escuderoseyner.wisp.dto;
 import java.math.BigDecimal;
 import java.util.List;
 
-// Panel de estadísticas de cobranza de un mes: el total (o solo una red) y el desglose por red
+// Panel de estadísticas de cobranza de un mes: el total (o solo una red), el desglose por red y los
+// bloques del tablero. Los bloques siguen el filtro de red elegido (el total); "tendencia" siempre
+// son los 6 meses hasta el mes pedido.
 public record EstadisticasResponse(
-        String periodo,                  // "2026-10"
+        String periodo,                        // "2026-10"
         String moneda,
         Indicadores total,
-        List<RedEstadistica> redes
+        List<RedEstadistica> redes,
+        List<DiaCobrado> cobradoPorDia,        // un elemento por día del mes (1 al último), con 0 si no hubo
+        List<ClienteConDeuda> topDeudores,     // hasta 5, de mayor a menor deuda vencida
+        List<ClienteIrregular> irregulares,    // pagaron tarde al menos 2 meses de los últimos 6
+        List<PlanCantidad> clientesPorPlan,    // clientes vigentes por plan, de más a menos
+        List<MesCobranza> tendencia            // 6 meses, del más antiguo al pedido
 ) {
 
     public record Indicadores(
@@ -26,5 +33,18 @@ public record EstadisticasResponse(
     }
 
     public record RedEstadistica(Integer redId, String redNombre, Indicadores indicadores) {
+    }
+
+    public record DiaCobrado(int dia, BigDecimal monto) {
+    }
+
+    public record ClienteIrregular(Integer clienteId, String codigo, String nombres, int mesesPagadosTarde) {
+    }
+
+    public record PlanCantidad(String plan, int clientes) {
+    }
+
+    // porcentaje null si ese mes no tenía cargos
+    public record MesCobranza(String periodo, BigDecimal porcentajeCobranza) {
     }
 }

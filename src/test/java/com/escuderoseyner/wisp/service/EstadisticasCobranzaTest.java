@@ -74,6 +74,45 @@ class EstadisticasCobranzaTest {
     }
 
     @Test
+    @DisplayName("Los deudores van de mayor a menor deuda, a igual deuda por código")
+    void deudoresOrdenados() {
+        Cliente a = cliente(1, "C-01", 5);   // 120 vencidos
+        Cliente b = cliente(2, "C-02", 5);   // 60 vencido
+        Cliente c = cliente(3, "C-03", 5);   // 60 vencido (empata con C-02)
+        var r = EstadisticasCobranza.clientes(List.of(
+                new EstadisticasCobranza.Grupo(c, List.of(cargo(3, YearMonth.of(2026, 11), "0"))),
+                new EstadisticasCobranza.Grupo(b, List.of(cargo(2, YearMonth.of(2026, 11), "0"))),
+                new EstadisticasCobranza.Grupo(a, List.of(cargo(1, YearMonth.of(2026, 10), "0"),
+                        cargo(1, YearMonth.of(2026, 11), "0")))),
+                DICIEMBRE, HOY, TOLERANCIA);
+
+        assertThat(r.deudores()).extracting(EstadisticasCobranza.ClienteConDeuda::codigo)
+                .containsExactly("C-01", "C-02", "C-03");
+    }
+
+    @Test
+    @DisplayName("Irregular: pagó después del vencimiento al menos 2 meses (un abono a tiempo no cuenta)")
+    void irregulares() {
+        // Vence el día 5 + 3 de tolerancia = día 8 de cada mes
+        Cliente a = cliente(1, "C-01", 5);
+        Cliente b = cliente(2, "C-02", 5);
+        Cliente c = cliente(3, "C-03", 5);
+        List<EstadisticasCobranza.CargoLiquidado> cargos = List.of(
+                new EstadisticasCobranza.CargoLiquidado(a, YearMonth.of(2026, 10), true, LocalDate.of(2026, 10, 20)),
+                new EstadisticasCobranza.CargoLiquidado(a, YearMonth.of(2026, 11), true, LocalDate.of(2026, 11, 9)),
+                new EstadisticasCobranza.CargoLiquidado(a, DICIEMBRE, true, LocalDate.of(2026, 12, 2)),
+                new EstadisticasCobranza.CargoLiquidado(b, YearMonth.of(2026, 10), true, LocalDate.of(2026, 10, 20)),
+                new EstadisticasCobranza.CargoLiquidado(b, YearMonth.of(2026, 11), true, LocalDate.of(2026, 11, 8)),
+                new EstadisticasCobranza.CargoLiquidado(c, YearMonth.of(2026, 10), true, LocalDate.of(2026, 10, 9)),
+                new EstadisticasCobranza.CargoLiquidado(c, YearMonth.of(2026, 11), false, null));
+
+        List<EstadisticasCobranza.Irregular> r = EstadisticasCobranza.irregulares(cargos, TOLERANCIA, 2);
+
+        assertThat(r).extracting(EstadisticasCobranza.Irregular::codigo).containsExactly("C-01");
+        assertThat(r.get(0).mesesPagadosTarde()).isEqualTo(2);
+    }
+
+    @Test
     @DisplayName("Porcentaje de cobranza: lo cobrado sobre lo esperado, con un decimal")
     void porcentaje() {
         assertThat(EstadisticasCobranza.porcentajeCobranza(new BigDecimal("300.00"), new BigDecimal("60.00")))

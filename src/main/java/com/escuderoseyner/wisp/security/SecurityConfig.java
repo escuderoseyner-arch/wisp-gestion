@@ -49,8 +49,9 @@ public class SecurityConfig {
                 .formLogin(form -> form.disable())
                 // CSP: el navegador solo ejecuta scripts y estilos de nuestros propios archivos.
                 // Si alguien lograra inyectar un <script> en la página, no correría (protege el token).
+                // Única excepción: Chart.js desde cdn.jsdelivr.net (estadísticas), con hash SRI en el HTML.
                 .headers(headers -> headers.contentSecurityPolicy(csp -> csp.policyDirectives(
-                        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data:; "
+                        "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' https: data:; "
                                 + "connect-src 'self'; object-src 'none'; base-uri 'self'; "
                                 + "form-action 'self'; frame-ancestors 'none'")))
                 .authorizeHttpRequests(auth -> auth
